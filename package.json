@@ -32,7 +32,7 @@
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "react-icons": "^5.5.0",
-    "react-multi-carousel": "^2.8.5",
+    "react-multi-carousel": "2.8.5",
     "react-youtube": "^10.1.0",
     "sass": "^1.97.1"
   },
@@ -59,6 +59,7 @@
   "overrides": {
     "next": {
       "postcss": "^8.5.10"
-    }
+    },
+    "postcss-selector-parser": "^7.1.6"
   }
 }
