@@ -118,4 +118,132 @@ describe('getContentFragment', () => {
     expect(codeElement).toBeInTheDocument();
     expect(codeElement).toHaveClass('language-javascript');
   });
+
+  it('renders a Hygraph RichText table with headers, body rows, and inline code', () => {
+    const tableObj = {
+      type: 'table',
+      children: [
+        {
+          type: 'table_head',
+          children: [
+            {
+              type: 'table_row',
+              children: [
+                {
+                  type: 'table_header_cell',
+                  children: [
+                    {
+                      type: 'paragraph',
+                      children: [
+                        { text: 'API global (' },
+                        { code: true, text: 'self[name]' },
+                        { text: ')' },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: 'table_header_cell',
+                  children: [
+                    {
+                      type: 'paragraph',
+                      children: [
+                        { text: 'Token de ' },
+                        { code: true, text: 'Permissions-Policy' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: 'table_body',
+          children: [
+            {
+              type: 'table_row',
+              children: [
+                {
+                  type: 'table_cell',
+                  children: [
+                    {
+                      type: 'paragraph',
+                      children: [{ code: true, text: 'LanguageModel' }],
+                    },
+                  ],
+                },
+                {
+                  type: 'table_cell',
+                  children: [
+                    {
+                      type: 'paragraph',
+                      children: [{ code: true, text: 'language-model' }],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: 'table_row',
+              children: [
+                {
+                  type: 'table_cell',
+                  children: [
+                    {
+                      type: 'paragraph',
+                      children: [
+                        {
+                          type: 'link',
+                          href: 'https://developer.chrome.com/docs/ai/get-started',
+                          children: [{ text: 'Proofreader' }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: 'table_cell',
+                  children: [
+                    {
+                      type: 'paragraph',
+                      children: [
+                        { bold: true, text: 'Developer trial (' },
+                        { code: true, text: '#proofreader-api' },
+                        { text: ')' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    // Simulate PostDetail.jsx one-level map loop:
+    const renderedChildren = tableObj.children.map((item, i) =>
+      getContentFragment(i, item.text, item, item.type)
+    );
+    const result = getContentFragment(0, renderedChildren, tableObj, 'table');
+
+    render(result);
+
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers).toHaveLength(2);
+    expect(headers[0]).toHaveTextContent('API global (self[name])');
+    expect(headers[1]).toHaveTextContent('Token de Permissions-Policy');
+
+    const cells = screen.getAllByRole('cell');
+    expect(cells).toHaveLength(4);
+    expect(cells[0].querySelector('code')).toHaveTextContent('LanguageModel');
+    expect(cells[1].querySelector('code')).toHaveTextContent('language-model');
+    expect(screen.getByRole('link', { name: 'Proofreader' })).toHaveAttribute(
+      'href',
+      'https://developer.chrome.com/docs/ai/get-started'
+    );
+    expect(screen.getByText('#proofreader-api').tagName).toBe('CODE');
+  });
 });

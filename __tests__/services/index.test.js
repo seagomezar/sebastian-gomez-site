@@ -6,7 +6,22 @@ jest.mock('@apollo/client', () => ({
   HttpLink: jest.fn(),
 }));
 
+import { ApolloClient } from '@apollo/client';
 import { getConferenceDetails, submitConferenceFeedback, getCategoryPageData, getPostDetails, getCategories } from '../../services';
+
+describe('ApolloClient configuration', () => {
+  it('disables query caching so SSR Lambdas never serve stale CMS responses', () => {
+    expect(ApolloClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultOptions: expect.objectContaining({
+          query: expect.objectContaining({
+            fetchPolicy: 'no-cache',
+          }),
+        }),
+      }),
+    );
+  });
+});
 
 describe('getCategories', () => {
   beforeEach(() => mockQuery.mockReset());

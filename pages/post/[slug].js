@@ -47,17 +47,19 @@ function PostDetails({ post, locale = 'es' }) {
           type: 'article',
           article: {
             publishedTime: post.createdAt,
-            authors: [post.author.name],
-            tags: post.categories.map((cat) => cat.name),
+            authors: post.author?.name ? [post.author.name] : [],
+            tags: (post.categories || []).map((cat) => cat.name),
           },
-          images: [
-            {
-              url: post.featuredImage.url,
-              width: 800,
-              height: 600,
-              alt: post.title,
-            },
-          ],
+          images: post.featuredImage?.url
+            ? [
+                {
+                  url: post.featuredImage.url,
+                  width: 800,
+                  height: 600,
+                  alt: post.title,
+                },
+              ]
+            : [],
         }}
       />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">

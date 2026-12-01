@@ -14,10 +14,16 @@ import { GetRecentPosts as GET_RECENT_POSTS_QUERY } from './graphql/queries/getR
 import { GetConference as GET_CONFERENCE_QUERY } from './graphql/queries/getConference.gql';
 
 const client = new ApolloClient({
+    ssrMode: typeof window === 'undefined',
     link: new HttpLink({
         uri: process.env.NEXT_PUBLIC_GRAPHCMS_ENDPOINT,
     }),
     cache: new InMemoryCache(),
+    defaultOptions: {
+        query: {
+            fetchPolicy: 'no-cache',
+        },
+    },
     connectToDevTools: true
 });
 

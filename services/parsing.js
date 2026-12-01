@@ -214,6 +214,108 @@ const Iframe = memo(({ obj }) => {
   );
 });
 
+const renderTableInlineChildren = (nodes = []) =>
+  nodes.map((node, i) => {
+    if (node.type === 'link') {
+      return <LinkElement key={`tbl-link-${i}`} obj={node} />;
+    }
+    if (node.text !== undefined) {
+      return <React.Fragment key={`tbl-txt-${i}`}>{getModifiedText(i, node.text, node)}</React.Fragment>;
+    }
+    if (Array.isArray(node.children)) {
+      return <React.Fragment key={`tbl-inline-${i}`}>{renderTableInlineChildren(node.children)}</React.Fragment>;
+    }
+    return null;
+  });
+
+const renderTableCellContent = (children = []) =>
+  children.map((child, i) => {
+    if (child.type === 'paragraph') {
+      const inline = renderTableInlineChildren(child.children || []);
+      return children.length > 1 ? (
+        <div key={`tbl-p-${i}`} className={i > 0 ? 'mt-1' : ''}>
+          {inline}
+        </div>
+      ) : (
+        <React.Fragment key={`tbl-p-${i}`}>{inline}</React.Fragment>
+      );
+    }
+    if (child.type === 'link') {
+      return <LinkElement key={`tbl-clink-${i}`} obj={child} />;
+    }
+    if (child.text !== undefined) {
+      return <React.Fragment key={`tbl-ctxt-${i}`}>{getModifiedText(i, child.text, child)}</React.Fragment>;
+    }
+    if (Array.isArray(child.children)) {
+      return <React.Fragment key={`tbl-cnode-${i}`}>{renderTableInlineChildren(child.children)}</React.Fragment>;
+    }
+    return null;
+  });
+
+const renderTableNode = (node, key) => {
+  if (!node) return null;
+  const children = node.children || [];
+  switch (node.type) {
+    case 'table_head':
+      return (
+        <thead key={`thead-${key}`} className="bg-gray-50 text-gray-800">
+          {children.map((row, i) => renderTableNode(row, i))}
+        </thead>
+      );
+    case 'table_body':
+      return (
+        <tbody key={`tbody-${key}`} className="divide-y divide-gray-200 bg-white">
+          {children.map((row, i) => renderTableNode(row, i))}
+        </tbody>
+      );
+    case 'table_foot':
+      return (
+        <tfoot key={`tfoot-${key}`} className="border-t border-gray-200 bg-gray-50 font-medium">
+          {children.map((row, i) => renderTableNode(row, i))}
+        </tfoot>
+      );
+    case 'table_row':
+      return (
+        <tr key={`tr-${key}`} className="transition-colors hover:bg-gray-50">
+          {children.map((cell, i) => renderTableNode(cell, i))}
+        </tr>
+      );
+    case 'table_header_cell':
+      return (
+        <th
+          key={`th-${key}`}
+          scope="col"
+          colSpan={node.colSpan}
+          rowSpan={node.rowSpan}
+          className="px-4 py-3 text-left text-sm font-semibold text-gray-800"
+        >
+          {renderTableCellContent(children)}
+        </th>
+      );
+    case 'table_cell':
+      return (
+        <td
+          key={`td-${key}`}
+          colSpan={node.colSpan}
+          rowSpan={node.rowSpan}
+          className="px-4 py-3 align-top text-sm text-gray-700"
+        >
+          {renderTableCellContent(children)}
+        </td>
+      );
+    default:
+      return null;
+  }
+};
+
+const RichTextTable = memo(({ obj }) => (
+  <div className="my-6 overflow-x-auto rounded-lg border border-gray-200 shadow-sm">
+    <table className="min-w-full divide-y divide-gray-200 text-left text-sm text-gray-700">
+      {(obj.children || []).map((section, i) => renderTableNode(section, i))}
+    </table>
+  </div>
+));
+
 const getContentFragment = (index, text, obj, type) => {
   const modifiedText = getModifiedText(index, text, obj);
   switch (type) {
@@ -250,6 +352,15 @@ const getContentFragment = (index, text, obj, type) => {
       return <CodeBlock key={index} text={text} obj={obj} />;
     case 'iframe':
       return <Iframe key={index} obj={obj} />;
+    case 'table':
+      return <RichTextTable key={index} obj={obj} />;
+    case 'table_head':
+    case 'table_body':
+    case 'table_foot':
+    case 'table_row':
+    case 'table_header_cell':
+    case 'table_cell':
+      return renderTableNode(obj, index);
     case 'text':
       return modifiedText;
     default:
