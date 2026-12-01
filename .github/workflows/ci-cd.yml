@@ -38,11 +38,12 @@ jobs:
         run: npm run build
 
       - name: E2E Tests (Cypress)
-        uses: cypress-io/github-action@v6
+        uses: cypress-io/github-action@v7
         with:
           install: false
           start: npm start
           wait-on: 'http://localhost:3000'
+          wait-on-timeout: 120
         env:
           NEXT_PUBLIC_GRAPHCMS_ENDPOINT: ${{ secrets.NEXT_PUBLIC_GRAPHCMS_ENDPOINT }}
           GRAPHCMS_TOKEN: ${{ secrets.GRAPHCMS_TOKEN }}
