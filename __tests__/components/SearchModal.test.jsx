@@ -106,7 +106,7 @@ describe('SearchModal component', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('fetches /api/search-index.json lazily on first open and caches across subsequent opens', async () => {
+  it('fetches /api/search-index lazily on first open and caches across subsequent opens', async () => {
     const onClose = jest.fn();
     const { rerender } = render(<SearchModal isOpen onClose={onClose} />);
 
@@ -114,7 +114,7 @@ describe('SearchModal component', () => {
       expect(screen.getByText('Introducción a Agentes de IA con Google ADK')).toBeInTheDocument();
     });
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(global.fetch).toHaveBeenCalledWith('/api/search-index.json');
+    expect(global.fetch).toHaveBeenCalledWith('/api/search-index');
 
     // Close and reopen: 0 additional fetch calls
     rerender(<SearchModal isOpen={false} onClose={onClose} />);

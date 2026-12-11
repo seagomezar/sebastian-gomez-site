@@ -3,7 +3,7 @@ jest.mock('../../services', () => ({
 }));
 
 import { getSearchIndexData } from '../../services';
-import handler, { buildSearchIndex } from '../../pages/api/search-index.json';
+import handler, { buildSearchIndex } from '../../pages/api/search-index';
 
 function createMockRes() {
   const headers = {};
@@ -26,7 +26,7 @@ function createMockRes() {
   return res;
 }
 
-describe('pages/api/search-index.json', () => {
+describe('pages/api/search-index', () => {
   beforeEach(() => {
     getSearchIndexData.mockReset();
   });

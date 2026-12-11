@@ -6,7 +6,7 @@ jest.mock('@apollo/client', () => ({
   HttpLink: jest.fn(),
 }));
 
-import { ApolloClient } from '@apollo/client';
+import { ApolloClient, HttpLink } from '@apollo/client';
 import {
   getConferenceDetails,
   submitConferenceFeedback,
@@ -14,6 +14,8 @@ import {
   getPostDetails,
   getCategories,
   getComments,
+  createHygraphFetch,
+  hygraphFetch,
 } from '../../services';
 
 describe('ApolloClient configuration', () => {
@@ -25,6 +27,11 @@ describe('ApolloClient configuration', () => {
             fetchPolicy: 'no-cache',
           }),
         }),
+      }),
+    );
+    expect(HttpLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fetch: hygraphFetch,
       }),
     );
   });
@@ -202,5 +209,150 @@ describe('submitConferenceFeedback', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(obj),
     }));
+  });
+});
+
+describe('createHygraphFetch', () => {
+  const makeResponse = (status, body, headers = {}) => {
+    const bodyText = typeof body === 'string' ? body : JSON.stringify(body);
+    const headerEntries = Object.entries(headers);
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      statusText: status === 200 ? 'OK' : 'Error',
+      headers: {
+        get: (key) => {
+          const found = headerEntries.find(([k]) => k.toLowerCase() === key.toLowerCase());
+          return found ? found[1] : null;
+        },
+        entries: () => headerEntries[Symbol.iterator](),
+      },
+      text: jest.fn().mockResolvedValue(bodyText),
+      json: jest.fn().mockResolvedValue(typeof body === 'string' ? JSON.parse(body) : body),
+    };
+  };
+
+  it('retries HTTP 429 and 503 with exponential backoff + jitter and respects Retry-After', async () => {
+    const sleepCalls = [];
+    const mockFetch = jest.fn()
+      .mockResolvedValueOnce(makeResponse(429, { error: 'rate limited' }))
+      .mockResolvedValueOnce(makeResponse(429, { error: 'rate limited' }, { 'Retry-After': '2' }))
+      .mockResolvedValueOnce(makeResponse(503, { error: 'unavailable' }))
+      .mockResolvedValueOnce(makeResponse(200, { data: { ok: true } }));
+
+    const fetchWithGuard = createHygraphFetch({
+      fetchImpl: mockFetch,
+      sleep: async (ms) => {
+        sleepCalls.push(ms);
+      },
+      random: () => 0.4, // jitter = 100ms
+      isBuildPhase: () => false,
+    });
+
+    const res = await fetchWithGuard('https://cms.example/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ query: '{ posts { slug } }' }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: { ok: true } });
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+    // attempt 0: 500 + 100 = 600ms; attempt 1: Retry-After 2s = 2000ms; attempt 2: 2000 + 100 = 2100ms
+    expect(sleepCalls).toEqual([600, 2000, 2100]);
+  });
+
+  it('stops retrying after 4 retries (5 attempts total) when 429 persists', async () => {
+    const sleepCalls = [];
+    const mockFetch = jest.fn().mockImplementation(async () => makeResponse(429, { error: 'limit' }));
+
+    const fetchWithGuard = createHygraphFetch({
+      fetchImpl: mockFetch,
+      sleep: async (ms) => {
+        sleepCalls.push(ms);
+      },
+      random: () => 0,
+      isBuildPhase: () => false,
+    });
+
+    const res = await fetchWithGuard('https://cms.example/graphql', { method: 'POST', body: '{}' });
+
+    expect(res.status).toBe(429);
+    expect(mockFetch).toHaveBeenCalledTimes(5);
+    expect(sleepCalls).toEqual([500, 1000, 2000, 4000]);
+  });
+
+  it('limits concurrent in-flight requests to max 2 via semaphore', async () => {
+    let currentInFlight = 0;
+    let maxObservedInFlight = 0;
+    const resolvers = [];
+
+    const mockFetch = jest.fn().mockImplementation(() => {
+      currentInFlight += 1;
+      maxObservedInFlight = Math.max(maxObservedInFlight, currentInFlight);
+      return new Promise((resolve) => {
+        resolvers.push(() => {
+          currentInFlight -= 1;
+          resolve(makeResponse(200, { data: { ok: true } }));
+        });
+      });
+    });
+
+    const fetchWithGuard = createHygraphFetch({
+      fetchImpl: mockFetch,
+      maxConcurrency: 2,
+      isBuildPhase: () => false,
+    });
+
+    const pending = [1, 2, 3, 4, 5].map((n) => fetchWithGuard('https://cms.example/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ query: `{ q${n} }` }),
+    }));
+
+    // Wait microtasks so semaphore queues up the remaining 3 calls
+    await Promise.resolve();
+    expect(currentInFlight).toBe(2);
+    expect(maxObservedInFlight).toBe(2);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    while (resolvers.length > 0 || maxObservedInFlight < 2) {
+      const release = resolvers.shift();
+      if (release) release();
+      await Promise.resolve();
+      await Promise.resolve();
+      if (mockFetch.mock.calls.length === 5 && resolvers.length === 0) break;
+    }
+
+    const responses = await Promise.all(pending);
+    expect(responses.every((r) => r.status === 200)).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(5);
+    expect(maxObservedInFlight).toBe(2);
+  });
+
+  it('deduplicates and caches identical 200 queries only during phase-production-build', async () => {
+    const mockFetch = jest.fn().mockImplementation(async () => makeResponse(200, { data: { categories: [{ slug: 'ai' }] } }));
+    let buildPhase = true;
+
+    const fetchWithGuard = createHygraphFetch({
+      fetchImpl: mockFetch,
+      isBuildPhase: () => buildPhase,
+    });
+
+    const body = JSON.stringify({ query: '{ categories { slug } }' });
+    const [r1, r2, r3] = await Promise.all([
+      fetchWithGuard('https://cms.example/graphql', { method: 'POST', body }),
+      fetchWithGuard('https://cms.example/graphql', { method: 'POST', body }),
+      fetchWithGuard('https://cms.example/graphql', { method: 'POST', body }),
+    ]);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(await r1.json()).toEqual({ data: { categories: [{ slug: 'ai' }] } });
+    expect(await r2.json()).toEqual({ data: { categories: [{ slug: 'ai' }] } });
+    expect(await r3.json()).toEqual({ data: { categories: [{ slug: 'ai' }] } });
+
+    // Outside build phase (runtime), caching is never active
+    buildPhase = false;
+    await fetchWithGuard('https://cms.example/graphql', { method: 'POST', body });
+    await fetchWithGuard('https://cms.example/graphql', { method: 'POST', body });
+    expect(mockFetch).toHaveBeenCalledTimes(3);
   });
 });

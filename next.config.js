@@ -133,6 +133,14 @@ module.exports = {
       },
     ];
   },
+  async rewrites() {
+    return [
+      {
+        source: '/api/search-index.json',
+        destination: '/api/search-index',
+      },
+    ];
+  },
   images: {
     // Custom loader resizes via Hygraph's CDN (graphassets.com), so Vercel's
     // Image Optimization is never invoked — zero transformation-quota usage.

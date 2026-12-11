@@ -9,7 +9,7 @@ import { useRouter } from 'next/router';
 import { event as trackAnalyticsEvent } from '../lib/analytics';
 import { formatDate } from '../lib/formatDate';
 
-const SEARCH_INDEX_ENDPOINT = '/api/search-index.json';
+const SEARCH_INDEX_ENDPOINT = '/api/search-index';
 const MAX_RESULTS = 12;
 const RECENT_PREVIEW_COUNT = 6;
 const GA_SEARCH_DEBOUNCE_MS = 600;

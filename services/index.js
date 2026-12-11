@@ -18,6 +18,225 @@ import { GetConference as GET_CONFERENCE_QUERY } from './graphql/queries/getConf
 
 const POSTS_PAGE_SIZE = 100;
 const MAX_PAGINATION_PAGES = 50;
+const DEFAULT_MAX_CONCURRENT_REQUESTS = 2;
+const DEFAULT_MAX_RETRIES = 4;
+const DEFAULT_BASE_BACKOFF_MS = 500;
+const MAX_RETRY_AFTER_MS = 15000;
+const RETRYABLE_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+
+const defaultSleep = (ms) => new Promise((resolve) => {
+    setTimeout(resolve, ms);
+});
+
+const parseRetryAfterMs = (retryAfterHeader) => {
+    if (!retryAfterHeader) return null;
+    const trimmed = String(retryAfterHeader).trim();
+    if (!trimmed) return null;
+
+    const seconds = Number(trimmed);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+        return Math.min(Math.max(Math.round(seconds * 1000), 100), MAX_RETRY_AFTER_MS);
+    }
+
+    const parsedDate = Date.parse(trimmed);
+    if (!Number.isNaN(parsedDate)) {
+        const delta = parsedDate - Date.now();
+        if (delta > 0) {
+            return Math.min(Math.max(delta, 100), MAX_RETRY_AFTER_MS);
+        }
+    }
+
+    return null;
+};
+
+const extractHeadersEntries = (headers) => {
+    if (!headers) return [];
+    if (typeof headers.entries === 'function') {
+        return Array.from(headers.entries());
+    }
+    if (Array.isArray(headers)) {
+        return headers;
+    }
+    if (typeof headers === 'object') {
+        return Object.entries(headers);
+    }
+    return [];
+};
+
+const getHeaderValue = (headers, name) => {
+    if (!headers) return null;
+    if (typeof headers.get === 'function') {
+        return headers.get(name);
+    }
+    const lower = name.toLowerCase();
+    for (const [key, value] of extractHeadersEntries(headers)) {
+        if (String(key).toLowerCase() === lower) {
+            return value;
+        }
+    }
+    return null;
+};
+
+const createReplayableResponse = ({ status, statusText, headersEntries, bodyText }) => {
+    if (typeof Response === 'function') {
+        return new Response(bodyText, {
+            status,
+            statusText,
+            headers: headersEntries,
+        });
+    }
+
+    const headerMap = new Map(
+        headersEntries.map(([k, v]) => [String(k).toLowerCase(), String(v)]),
+    );
+
+    const responseObj = {
+        ok: status >= 200 && status < 300,
+        status,
+        statusText,
+        headers: {
+            get: (key) => headerMap.get(String(key).toLowerCase()) ?? null,
+            entries: () => headerMap.entries(),
+        },
+        text: async () => bodyText,
+        json: async () => JSON.parse(bodyText),
+        clone: () => createReplayableResponse({ status, statusText, headersEntries, bodyText }),
+    };
+
+    return responseObj;
+};
+
+export const createHygraphFetch = ({
+    fetchImpl,
+    maxConcurrency = DEFAULT_MAX_CONCURRENT_REQUESTS,
+    maxRetries = DEFAULT_MAX_RETRIES,
+    baseBackoffMs = DEFAULT_BASE_BACKOFF_MS,
+    sleep = defaultSleep,
+    random = Math.random,
+    isBuildPhase = () => process.env.NEXT_PHASE === 'phase-production-build',
+} = {}) => {
+    let activeRequests = 0;
+    const waitQueue = [];
+    const buildCache = new Map();
+
+    const acquireSlot = () => {
+        if (activeRequests < maxConcurrency) {
+            activeRequests += 1;
+            return Promise.resolve();
+        }
+        return new Promise((resolve) => {
+            waitQueue.push(resolve);
+        });
+    };
+
+    const releaseSlot = () => {
+        const next = waitQueue.shift();
+        if (next) {
+            next();
+        } else {
+            activeRequests = Math.max(0, activeRequests - 1);
+        }
+    };
+
+    const executeWithRetry = async (url, options) => {
+        const runtimeFetch = fetchImpl || globalThis.fetch;
+        if (typeof runtimeFetch !== 'function') {
+            throw new Error('Fetch implementation is not available for Hygraph requests');
+        }
+
+        await acquireSlot();
+        try {
+            for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+                let response;
+                try {
+                    response = await runtimeFetch(url, options);
+                } catch (error) {
+                    if (options?.signal?.aborted || attempt >= maxRetries) {
+                        throw error;
+                    }
+                    const jitter = Math.floor(random() * 250);
+                    await sleep(baseBackoffMs * (2 ** attempt) + jitter);
+                    continue;
+                }
+
+                if (!RETRYABLE_HTTP_STATUSES.has(response.status) || attempt >= maxRetries) {
+                    return response;
+                }
+
+                try {
+                    if (response.body && typeof response.body.cancel === 'function') {
+                        await response.body.cancel();
+                    }
+                } catch {
+                    // Ignore stream cancellation errors before retry.
+                }
+
+                const retryAfterMs = parseRetryAfterMs(getHeaderValue(response.headers, 'retry-after'));
+                const jitter = Math.floor(random() * 250);
+                const delayMs = retryAfterMs !== null
+                    ? retryAfterMs
+                    : baseBackoffMs * (2 ** attempt) + jitter;
+
+                await sleep(delayMs);
+            }
+        } finally {
+            releaseSlot();
+        }
+    };
+
+    return async (url, options = {}) => {
+        const canUseBuildCache = Boolean(
+            isBuildPhase()
+            && (!options?.body || typeof options.body === 'string'),
+        );
+
+        if (!canUseBuildCache) {
+            return executeWithRetry(url, options);
+        }
+
+        const cacheKey = `${String(url)}::${typeof options?.body === 'string' ? options.body : ''}`;
+        if (!buildCache.has(cacheKey)) {
+            const pendingSnapshot = (async () => {
+                const response = await executeWithRetry(url, options);
+                const bodyText = typeof response.text === 'function'
+                    ? await response.text()
+                    : JSON.stringify(await response.json());
+                const snapshot = {
+                    status: response.status,
+                    statusText: response.statusText || '',
+                    headersEntries: extractHeadersEntries(response.headers),
+                    bodyText,
+                };
+
+                let hasGraphQLErrors = false;
+                if (snapshot.status === 200) {
+                    try {
+                        const parsed = JSON.parse(bodyText);
+                        hasGraphQLErrors = Array.isArray(parsed?.errors) && parsed.errors.length > 0;
+                    } catch {
+                        // Keep non-JSON 200 responses replayable as-is.
+                    }
+                }
+
+                if (snapshot.status !== 200 || hasGraphQLErrors) {
+                    buildCache.delete(cacheKey);
+                }
+
+                return snapshot;
+            })().catch((error) => {
+                buildCache.delete(cacheKey);
+                throw error;
+            });
+
+            buildCache.set(cacheKey, pendingSnapshot);
+        }
+
+        const snapshot = await buildCache.get(cacheKey);
+        return createReplayableResponse(snapshot);
+    };
+};
+
+export const hygraphFetch = createHygraphFetch();
 
 const GET_SEARCH_INDEX_QUERY = gql`
     query GetSearchIndex($first: Int = 100, $after: String) {
@@ -105,6 +324,7 @@ const client = new ApolloClient({
     ssrMode: typeof window === 'undefined',
     link: new HttpLink({
         uri: process.env.NEXT_PUBLIC_GRAPHCMS_ENDPOINT,
+        fetch: hygraphFetch,
     }),
     cache: new InMemoryCache(),
     defaultOptions: {
