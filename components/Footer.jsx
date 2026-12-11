@@ -11,7 +11,7 @@ const X_URL = 'https://x.com/sebasgojs';
 
 const COPY = {
   es: {
-    bio: 'Google Developer Expert en Web Technologies, Staff Software Engineer, autor técnico y conferencista internacional sobre ingeniería web e inteligencia artificial.',
+    bio: 'Google Developer Expert en Web Technologies, Engineering Manager en Twilio y MSc en Ingeniería de Sistemas. Autor y conferencista sobre ingeniería web e inteligencia artificial.',
     categoriesHeading: 'Categorías',
     categoriesNavLabel: 'Categorías del blog',
     siteLinksHeading: 'Explorar',
@@ -29,7 +29,7 @@ const COPY = {
     rights: 'Todos los derechos reservados.',
   },
   en: {
-    bio: 'Google Developer Expert in Web Technologies, Staff Software Engineer, technical author, and international speaker covering modern web engineering and applied AI.',
+    bio: 'Google Developer Expert in Web Technologies, Engineering Manager at Twilio, and MSc in Systems Engineering. Author and speaker on web engineering and applied AI.',
     categoriesHeading: 'Categories',
     categoriesNavLabel: 'Blog categories',
     siteLinksHeading: 'Explore',

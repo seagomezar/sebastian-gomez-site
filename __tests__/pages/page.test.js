@@ -5,6 +5,11 @@ jest.mock('next/router', () => ({
   useRouter: () => ({ pathname: '/posts/page/2', asPath: '/posts/page/2', locale: 'es' }),
 }));
 
+jest.mock('next/head', () => ({
+  __esModule: true,
+  default: ({ children }) => <>{children}</>,
+}));
+
 jest.mock('next/image', () => function MockImage(props) {
   const {
     src, alt, unoptimized, priority, fill, loader, ...rest
@@ -47,6 +52,7 @@ import PaginatedPosts, {
   getStaticProps,
   getStaticPaths,
 } from '../../pages/posts/page/[pageNumber]';
+import Home from '../../pages/index';
 import Layout from '../../components/Layout';
 
 describe('posts/page/[pageNumber] ISR', () => {
@@ -179,5 +185,35 @@ describe('posts/page/[pageNumber] ISR', () => {
     expect(getCategories).not.toHaveBeenCalled();
     expect(getFeaturedPosts).not.toHaveBeenCalled();
     expect(getRecentPosts).not.toHaveBeenCalled();
+  });
+
+  it('emits accurate Person JSON-LD credentials on the homepage (pages/index.js)', () => {
+    const { container } = render(
+      <Home
+        posts={[]}
+        site={{ name: 'Sebastian Gomez', description: 'Bio' }}
+        categories={[]}
+        featuredPosts={[]}
+        recentPosts={[]}
+      />
+    );
+
+    const personJsonLd = Array.from(
+      container.querySelectorAll('script[type="application/ld+json"]')
+    )
+      .map((el) => JSON.parse(el.textContent))
+      .find((entry) => entry['@type'] === 'Person');
+
+    expect(personJsonLd).toMatchObject({
+      '@type': 'Person',
+      name: 'Sebastian Gomez',
+      jobTitle: 'Engineering Manager & Google Developer Expert in Web Technologies',
+      worksFor: { '@type': 'Organization', name: 'Twilio' },
+      alumniOf: { '@type': 'CollegeOrUniversity', name: 'Universidad Nacional de Colombia' },
+    });
+    expect(personJsonLd.description).toContain('Engineering Manager en Twilio');
+    expect(personJsonLd.description).toContain('MSc en Ingeniería de Sistemas');
+    expect(personJsonLd.description).not.toContain('Staff Software Engineer');
+    expect(personJsonLd.description).not.toContain('—');
   });
 });

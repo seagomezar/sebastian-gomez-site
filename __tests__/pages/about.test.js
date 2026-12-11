@@ -5,6 +5,11 @@ jest.mock('next/router', () => ({
   useRouter: () => ({ pathname: '/about', asPath: '/about', locale: 'es' }),
 }));
 
+jest.mock('next/head', () => ({
+  __esModule: true,
+  default: ({ children }) => <>{children}</>,
+}));
+
 jest.mock('next/image', () => function MockImage(props) {
   const {
     src, alt, unoptimized, priority, fill, loader, ...rest
@@ -148,5 +153,50 @@ describe('about getStaticProps', () => {
       category: 'conversion',
       label: 'about_talks',
     });
+  });
+
+  it('emits accurate Person JSON-LD credentials (Engineering Manager at Twilio, MSc in Systems Engineering, UNAL) in ES and EN', () => {
+    const { container, rerender } = render(
+      <About
+        site={{ about: { raw: { children: [] } } }}
+        locale="es"
+        categories={[]}
+        recentPosts={[]}
+      />
+    );
+
+    const readPersonJsonLd = () =>
+      Array.from(container.querySelectorAll('script[type="application/ld+json"]'))
+        .map((el) => JSON.parse(el.textContent))
+        .find((entry) => entry['@type'] === 'Person');
+
+    const esPerson = readPersonJsonLd();
+    expect(esPerson).toMatchObject({
+      '@type': 'Person',
+      name: 'Sebastian Gomez',
+      jobTitle: 'Engineering Manager & Google Developer Expert in Web Technologies',
+      worksFor: { '@type': 'Organization', name: 'Twilio' },
+      alumniOf: { '@type': 'CollegeOrUniversity', name: 'Universidad Nacional de Colombia' },
+    });
+    expect(esPerson.description).toContain('Engineering Manager en Twilio');
+    expect(esPerson.description).toContain('MSc en Ingeniería de Sistemas');
+    expect(esPerson.description).not.toContain('Staff Software Engineer');
+    expect(esPerson.description).not.toContain('—');
+
+    rerender(
+      <About
+        site={{ about: { raw: { children: [] } } }}
+        locale="en"
+        categories={[]}
+        recentPosts={[]}
+      />
+    );
+
+    const enPerson = readPersonJsonLd();
+    expect(enPerson.jobTitle).toBe('Engineering Manager & Google Developer Expert in Web Technologies');
+    expect(enPerson.description).toContain('Engineering Manager at Twilio');
+    expect(enPerson.description).toContain('MSc in Systems Engineering');
+    expect(enPerson.description).not.toContain('Staff Software Engineer');
+    expect(enPerson.description).not.toContain('—');
   });
 });

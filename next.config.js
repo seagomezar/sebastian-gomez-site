@@ -126,7 +126,7 @@ module.exports = {
         statusCode: 301,
       },
       {
-        source: '/:locale(es|en)/category/:legacy(firebase|management|big-data)',
+        source: '/:locale(es|en)/category/:legacy(firebase|management|big-data|spring-boot)',
         destination: '/category/backend-e-infraestructura',
         locale: false,
         statusCode: 301,

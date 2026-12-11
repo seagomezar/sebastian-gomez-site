@@ -99,7 +99,15 @@ function PostDetails({
       '@type': 'Person',
       name: post.author?.name || 'Sebastian Gomez',
       url: `${SITE_URL}/about`,
-      jobTitle: 'Engineering Manager & Google Developer Expert',
+      jobTitle: 'Engineering Manager & Google Developer Expert in Web Technologies',
+      worksFor: {
+        '@type': 'Organization',
+        name: 'Twilio',
+      },
+      alumniOf: {
+        '@type': 'CollegeOrUniversity',
+        name: 'Universidad Nacional de Colombia',
+      },
       sameAs: AUTHOR_SAME_AS,
     },
     publisher: {

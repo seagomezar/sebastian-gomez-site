@@ -389,6 +389,15 @@ describe('PostDetails component SEO & JSON-LD', () => {
       author: expect.objectContaining({
         '@type': 'Person',
         name: 'Sebastian Gomez',
+        jobTitle: 'Engineering Manager & Google Developer Expert in Web Technologies',
+        worksFor: {
+          '@type': 'Organization',
+          name: 'Twilio',
+        },
+        alumniOf: {
+          '@type': 'CollegeOrUniversity',
+          name: 'Universidad Nacional de Colombia',
+        },
         sameAs: expect.arrayContaining([
           'https://github.com/seagomezar',
           'https://www.linkedin.com/in/sebastian-gomez-frontend/',
@@ -543,6 +552,12 @@ describe('next.config.js SEO & Vercel Hobby guardrails', () => {
         expect.objectContaining({
           source: '/:locale(es|en)/category/:legacy(react|react-native|css|angular)',
           destination: '/category/desarrollo-frontend',
+          locale: false,
+          statusCode: 301,
+        }),
+        expect.objectContaining({
+          source: '/:locale(es|en)/category/:legacy(firebase|management|big-data|spring-boot)',
+          destination: '/category/backend-e-infraestructura',
           locale: false,
           statusCode: 301,
         }),

@@ -50,24 +50,30 @@ export default function Home({
     name: 'Sebastian Gomez',
     url: `${SITE_URL}/about`,
     ...(site?.image?.url ? { image: site.image.url } : {}),
-    jobTitle: 'Google Developer Expert in Web Technologies',
+    jobTitle: 'Engineering Manager & Google Developer Expert in Web Technologies',
     worksFor: {
       '@type': 'Organization',
       name: 'Twilio',
     },
+    alumniOf: {
+      '@type': 'CollegeOrUniversity',
+      name: 'Universidad Nacional de Colombia',
+    },
     description:
-      'Sebastian Gomez — Google Developer Expert (GDE) in Web Technologies, Twilio, MSc. Autor del blog técnico sobre Desarrollo Web, Inteligencia Artificial e Ingeniería de Software.',
+      'Sebastian Gomez: Engineering Manager en Twilio, Google Developer Expert en Web Technologies y MSc en Ingeniería de Sistemas. Autor del blog técnico sobre Desarrollo Web e Inteligencia Artificial.',
     knowsAbout: [
       'Web Technologies',
       'Artificial Intelligence',
       'JavaScript',
       'Next.js',
-      'Software Engineering',
+      'Systems Engineering',
+      'Engineering Management',
     ],
     sameAs: [
       'https://twitter.com/sebasgojs',
       'https://www.linkedin.com/in/sebastian-gomez-frontend/',
       'https://github.com/seagomezar',
+      'https://developers.google.com/profile/u/sebastian-gomez',
     ],
   };
 

@@ -19,8 +19,8 @@ export default function About({ site, locale = 'es', categories, recentPosts }) 
     ? 'About Sebastian Gomez | Google Developer Expert in Web Technologies'
     : 'About Sebastian Gomez | Sobre Sebastián Gómez';
   const description = isEnglish
-    ? 'About Sebastian Gomez — Google Developer Expert (GDE) in Web Technologies, Twilio, MSc. Speaker, author, and software engineer.'
-    : 'Conoce a Sebastián Gómez — Google Developer Expert (GDE) en Web Technologies, Twilio, MSc. Speaker, autor e ingeniero de software.';
+    ? 'About Sebastian Gomez: Engineering Manager at Twilio, Google Developer Expert in Web Technologies, and MSc in Systems Engineering. Speaker and author.'
+    : 'Conoce a Sebastián Gómez: Engineering Manager en Twilio, Google Developer Expert en Web Technologies y MSc en Ingeniería de Sistemas. Speaker y autor.';
 
   const websiteJsonLd = {
     '@context': 'https://schema.org',
@@ -41,10 +41,14 @@ export default function About({ site, locale = 'es', categories, recentPosts }) 
     name: 'Sebastian Gomez',
     url: `${SITE_URL}/about`,
     ...(site?.image?.url ? { image: site.image.url } : {}),
-    jobTitle: 'Google Developer Expert in Web Technologies',
+    jobTitle: 'Engineering Manager & Google Developer Expert in Web Technologies',
     worksFor: {
       '@type': 'Organization',
       name: 'Twilio',
+    },
+    alumniOf: {
+      '@type': 'CollegeOrUniversity',
+      name: 'Universidad Nacional de Colombia',
     },
     description,
     knowsAbout: [
@@ -52,12 +56,14 @@ export default function About({ site, locale = 'es', categories, recentPosts }) 
       'Artificial Intelligence',
       'JavaScript',
       'Next.js',
-      'Software Engineering',
+      'Systems Engineering',
+      'Engineering Management',
     ],
     sameAs: [
       'https://twitter.com/sebasgojs',
       'https://www.linkedin.com/in/sebastian-gomez-frontend/',
       'https://github.com/seagomezar',
+      'https://developers.google.com/profile/u/sebastian-gomez',
     ],
   };
 

@@ -56,8 +56,9 @@ describe('pages/llms.txt', () => {
     // llmstxt.org H1 + blockquote E-E-A-T credentials
     expect(output.startsWith('# Sebastian Gomez\n')).toBe(true);
     expect(output).toContain('Google Developer Expert (GDE) in Web Technologies');
-    expect(output).toContain('Staff Software Engineer at Twilio');
-    expect(output).toContain('MSc');
+    expect(output).toContain('Engineering Manager at Twilio');
+    expect(output).toContain('MSc in Systems Engineering');
+    expect(output).not.toContain('Staff Software Engineer');
 
     // Flagship series & categories
     expect(output).toContain('## Flagship Technical Series');
@@ -69,7 +70,7 @@ describe('pages/llms.txt', () => {
     );
 
     // Spanish posts with escaped brackets and single-line excerpt
-    expect(output).toContain('## Articles (Spanish — Español)');
+    expect(output).toContain('## Articles (Spanish / Español)');
     expect(output).toContain(
       '- [ADK Clase 1: Construye tu primer agente \\[Guía\\]](https://www.sebastian-gomez.com/post/adk-clase-1-construye-tu-primer-agente-con-google-adk): Aprende a construir agentes con Google ADK.',
     );

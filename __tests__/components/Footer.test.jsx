@@ -62,7 +62,9 @@ describe('Footer Component', () => {
 
     // E-E-A-T bio snippet
     expect(footer).toHaveTextContent(/Google Developer Expert en Web Technologies/i);
-    expect(footer).toHaveTextContent(/Staff Software Engineer/i);
+    expect(footer).toHaveTextContent(/Engineering Manager en Twilio/i);
+    expect(footer).toHaveTextContent(/MSc en Ingeniería de Sistemas/i);
+    expect(footer).not.toHaveTextContent(/Staff Software Engineer/i);
 
     // SSR category links
     const catNav = screen.getByRole('navigation', { name: 'Categorías del blog' });
@@ -96,6 +98,11 @@ describe('Footer Component', () => {
     mockLocale = 'en';
     render(<Footer categories={MOCK_CATEGORIES} />);
 
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent(/Google Developer Expert in Web Technologies/i);
+    expect(footer).toHaveTextContent(/Engineering Manager at Twilio/i);
+    expect(footer).toHaveTextContent(/MSc in Systems Engineering/i);
+    expect(footer).not.toHaveTextContent(/Staff Software Engineer/i);
     expect(screen.getByRole('navigation', { name: 'Blog categories' })).toBeInTheDocument();
     expect(screen.getByText(/Looking for a speaker, mentoring, or AI\/Web consulting\?/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Connect on LinkedIn' })).toBeInTheDocument();

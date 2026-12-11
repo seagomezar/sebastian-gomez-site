@@ -78,9 +78,9 @@ export function buildLlmsTxt({ posts = [], categories = [] } = {}) {
     '# Sebastian Gomez',
     '',
     [
-      '> Bilingual (Spanish & English) technical blog, engineering portfolio, and speaking hub by Sebastian Gomez —',
-      'Google Developer Expert (GDE) in Web Technologies, Staff Software Engineer at Twilio, MSc,',
-      'technical author, and international speaker.',
+      '> Bilingual (Spanish & English) technical blog, engineering portfolio, and speaking hub by Sebastian Gomez:',
+      'Google Developer Expert (GDE) in Web Technologies, Engineering Manager at Twilio, MSc in Systems Engineering,',
+      'author, and conference speaker.',
     ].join(' '),
     '',
     [
@@ -129,7 +129,7 @@ export function buildLlmsTxt({ posts = [], categories = [] } = {}) {
     }
   }
 
-  lines.push('', '## Articles (Spanish — Español)');
+  lines.push('', '## Articles (Spanish / Español)');
   for (const post of uniquePosts) {
     const title = escapeLinkLabel(post.title || post.slug);
     const excerpt = sanitizeInline(post.excerpt || '');
