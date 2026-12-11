@@ -141,7 +141,14 @@ const getModifiedText = (index, text, obj) => {
     }
 
     if (obj.code) {
-      modifiedText = <code key={`c-${index}`} className="bg-gray-100 rounded px-1 py-0.5 font-mono text-sm text-pink-500">{modifiedText}</code>;
+      modifiedText = (
+        <code
+          key={`c-${index}`}
+          className="bg-gray-100 rounded px-1 py-0.5 font-mono text-sm text-pink-500 break-words [overflow-wrap:anywhere] wrap-anywhere"
+        >
+          {modifiedText}
+        </code>
+      );
     }
   }
 
@@ -285,8 +292,14 @@ const ListItem = memo(({ index, obj }) => {
 });
 
 const LinkElement = memo(({ obj }) => (
-  <Link key={obj.toString()} href={obj.href} target="_blank" rel="noopener noreferrer">
-    <span className="cursor-pointer font-semibold text-pink-600 hover:text-pink-700 hover:underline">
+  <Link
+    key={obj.toString()}
+    href={obj.href}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="break-words [overflow-wrap:anywhere] wrap-anywhere"
+  >
+    <span className="cursor-pointer font-semibold text-pink-600 hover:text-pink-700 hover:underline break-words [overflow-wrap:anywhere] wrap-anywhere">
       {obj.children[0]?.text || obj.href}
     </span>
   </Link>

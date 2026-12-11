@@ -39,6 +39,31 @@ describe('getContentFragment', () => {
     expect(element.tagName).toBe('EM');
   });
 
+  it('renders inline code with word-wrapping classes to prevent mobile horizontal overflow', () => {
+    const longPath =
+      '~/Library/Application Support/Google/Chrome/Default/Extensions/<EXTENSION_ID>/<VERSION>';
+    const result = getContentFragment(0, longPath, { code: true }, 'text');
+    render(result);
+    const element = screen.getByText(longPath);
+    expect(element.tagName).toBe('CODE');
+    expect(element).toHaveClass('break-words', '[overflow-wrap:anywhere]', 'wrap-anywhere');
+  });
+
+  it('renders inline links with word-wrapping classes for long URLs', () => {
+    const longUrl =
+      'https://developer.chrome.com/docs/webstore/program-policies/single-purpose-and-long-segment';
+    const linkObj = {
+      type: 'link',
+      href: longUrl,
+      children: [{ text: longUrl }],
+    };
+    const result = getContentFragment(0, null, linkObj, 'link');
+    render(result);
+    const textSpan = screen.getByText(longUrl);
+    expect(textSpan).toHaveClass('break-words', '[overflow-wrap:anywhere]', 'wrap-anywhere');
+    expect(screen.getByRole('link', { name: longUrl })).toHaveAttribute('href', longUrl);
+  });
+
   it('renders a bulleted list correctly integration', () => {
     // We simulate the Loop in PostDetail by manually mapping the children of the list container
     // and passing them to getContentFragment
