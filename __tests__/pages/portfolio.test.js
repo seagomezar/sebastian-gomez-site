@@ -8,7 +8,12 @@ jest.mock('../../services', () => ({
   getCategories: jest.fn().mockResolvedValue([]),
 }));
 
+jest.mock('../../lib/analytics', () => ({
+  event: jest.fn(),
+}));
+
 import { getSite } from '../../services';
+import * as ga from '../../lib/analytics';
 import {
   getCuratedProjects,
   getPortfolioCategories,
@@ -228,5 +233,82 @@ describe('PortfolioPageView & Dual Demo Mode UI', () => {
 
     // Top public AI project (#8 liteRT-LM) should now appear on page 1 of filtered view
     expect(screen.getByText(/liteRT-LM/i)).toBeInTheDocument();
+  });
+
+  it('tracks portfolio_demo_open GA4 event on inline demo, fullscreen demo, live URL, and GitHub repo clicks', () => {
+    ga.event.mockReset();
+    const pageData = getPortfolioPageData(1);
+    const firstProject = pageData.projects[0];
+
+    render(
+      <PortfolioPageView
+        projects={pageData.projects}
+        allProjects={pageData.allProjects}
+        categories={pageData.categories}
+        currentPage={1}
+        totalPages={pageData.totalPages}
+        site={{ name: 'Sebastian Gomez', description: 'GDE' }}
+      />
+    );
+
+    // 1. Open inline demo
+    const inlineButtons = screen.getAllByText('▶ Probar Demo Inline');
+    fireEvent.click(inlineButtons[0]);
+    expect(ga.event).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'portfolio_demo_open',
+        category: 'portfolio',
+        label: firstProject.name,
+        project_id: firstProject.id,
+        interaction_type: 'inline_demo',
+      })
+    );
+
+    // 2. Click external live URL link
+    ga.event.mockClear();
+    const openInTabLink = screen.getByRole('link', { name: /Abrir en pestaña/i });
+    fireEvent.click(openInTabLink);
+    expect(ga.event).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'portfolio_demo_open',
+        category: 'portfolio',
+        label: firstProject.name,
+        interaction_type: 'live_url',
+        destination_url: firstProject.liveUrl,
+      })
+    );
+
+    // 3. Click GitHub repo link
+    ga.event.mockClear();
+    const repoLinks = screen.getAllByRole('link', { name: 'Ver Repositorio' });
+    fireEvent.click(repoLinks[0]);
+    expect(ga.event).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'portfolio_demo_open',
+        category: 'portfolio',
+        label: firstProject.name,
+        interaction_type: 'github_repo',
+        destination_url: firstProject.repoUrl,
+      })
+    );
+
+    // 4. Open fullscreen demo
+    ga.event.mockClear();
+    const fullscreenButtons = screen.getAllByText('⤢ Pantalla Completa');
+    fireEvent.click(fullscreenButtons[0]);
+    expect(ga.event).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'portfolio_demo_open',
+        category: 'portfolio',
+        label: firstProject.name,
+        interaction_type: 'fullscreen_demo',
+      })
+    );
+
+    // 5. Minimizing / closing should NOT fire portfolio_demo_open
+    ga.event.mockClear();
+    const minimizeButton = screen.getAllByText('⤡ Minimizar a Tarjeta Inline')[0];
+    fireEvent.click(minimizeButton);
+    expect(ga.event).not.toHaveBeenCalled();
   });
 });

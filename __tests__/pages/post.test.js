@@ -40,8 +40,12 @@ jest.mock('next-share', () => {
 jest.mock('next-seo', () => ({
   NextSeo: (props) => mockNextSeo(props),
 }));
-jest.mock('../../components/PostDetail', () => ({ locale }) => (
-  <article data-testid="post-detail" data-locale={locale} />
+jest.mock('../../components/PostDetail', () => ({ locale, series }) => (
+  <article
+    data-testid="post-detail"
+    data-locale={locale}
+    data-series={series ? series.seriesId : ''}
+  />
 ));
 jest.mock('../../components/Author', () => () => <div data-testid="author" />);
 jest.mock('../../components/Categories', () => ({ categories }) => (
@@ -60,11 +64,21 @@ jest.mock('../../services', () => ({
   getPostDetails: jest.fn(),
   getCategories: jest.fn(),
   getSimilarPosts: jest.fn(),
+  getSeriesPosts: jest.fn(),
 }));
 
 import { render, screen } from '@testing-library/react';
-import { getPostDetails, getCategories, getSimilarPosts } from '../../services';
-import PostDetails, { getStaticPaths, getStaticProps } from '../../pages/post/[slug]';
+import {
+  getPostDetails,
+  getCategories,
+  getSimilarPosts,
+  getSeriesPosts,
+} from '../../services';
+import PostDetails, {
+  getStaticPaths,
+  getStaticProps,
+  truncateMetaDescription,
+} from '../../pages/post/[slug]';
 import nextConfig from '../../next.config';
 
 describe('post/[slug] getStaticPaths & getStaticProps (ISR)', () => {
@@ -72,12 +86,14 @@ describe('post/[slug] getStaticPaths & getStaticProps (ISR)', () => {
     getPostDetails.mockReset();
     getCategories.mockReset();
     getSimilarPosts.mockReset();
+    getSeriesPosts.mockReset();
     getCategories.mockResolvedValue([
       { name: 'Javascript', slug: 'javascript', count: 21 },
     ]);
     getSimilarPosts.mockResolvedValue([
       { slug: 'related-1', title: 'Related Post 1', createdAt: '2026-12-01T00:00:00Z' },
     ]);
+    getSeriesPosts.mockResolvedValue([]);
   });
 
   it('uses on-demand ISR with fallback: blocking and empty paths', async () => {
@@ -116,12 +132,14 @@ describe('post/[slug] getStaticPaths & getStaticProps (ISR)', () => {
         relatedPosts: [
           { slug: 'related-1', title: 'Related Post 1', createdAt: '2026-12-01T00:00:00Z' },
         ],
+        seriesData: null,
       },
       revalidate: 3600,
     });
     expect(getPostDetails).toHaveBeenCalledWith('hello', 'es');
     expect(getCategories).toHaveBeenCalledTimes(1);
     expect(getSimilarPosts).toHaveBeenCalledWith(['javascript'], 'hello');
+    expect(getSeriesPosts).not.toHaveBeenCalled();
   });
 
   it('serves the English post when locale is en and English localization exists', async () => {
@@ -138,11 +156,61 @@ describe('post/[slug] getStaticPaths & getStaticProps (ISR)', () => {
         locale: 'en',
         navCategories: [{ name: 'Javascript', slug: 'javascript', count: 21 }],
         relatedPosts: [],
+        seriesData: null,
       },
       revalidate: 3600,
     });
     expect(getPostDetails).toHaveBeenCalledWith('hello', 'en');
     expect(getSimilarPosts).not.toHaveBeenCalled();
+  });
+
+  it('computes compact seriesData for a flagship series post without bloating props with unrelated posts', async () => {
+    const post = {
+      slug: 'adk-clase-2-potencia-tu-agente-con-herramientas-personalizadas',
+      title: 'Clase 2 ADK',
+      availableLocales: ['en'],
+      categories: [{ name: 'Inteligencia Artificial', slug: 'inteligencia-artificial' }],
+    };
+    getPostDetails.mockResolvedValue(post);
+    getSeriesPosts.mockResolvedValue([
+      {
+        slug: 'adk-clase-1-construye-tu-primer-agente-con-google-adk',
+        title: 'Leccion 1',
+        createdAt: '2025-10-16T00:00:00Z',
+        localizations: [{ locale: 'en', title: 'Lesson 1' }],
+      },
+      {
+        slug: 'adk-clase-2-potencia-tu-agente-con-herramientas-personalizadas',
+        title: 'Clase 2',
+        createdAt: '2025-10-16T01:00:00Z',
+        localizations: [{ locale: 'en', title: 'Lesson 2' }],
+      },
+      {
+        slug: 'unrelated-post-not-in-series',
+        title: 'Unrelated Post',
+        createdAt: '2025-01-01T00:00:00Z',
+        localizations: [],
+      },
+    ]);
+
+    const result = await getStaticProps({
+      params: { slug: post.slug },
+      locale: 'es',
+    });
+
+    expect(getSeriesPosts).toHaveBeenCalledTimes(1);
+    expect(result.props.seriesData).toMatchObject({
+      seriesId: 'google-adk',
+      currentIndex: 1,
+      total: 2,
+      prev: {
+        slug: 'adk-clase-1-construye-tu-primer-agente-con-google-adk',
+        title: 'Leccion 1',
+      },
+      next: null,
+    });
+    // Ensure unrelated catalog posts are NEVER leaked into ISR page props
+    expect(JSON.stringify(result.props.seriesData)).not.toContain('unrelated-post-not-in-series');
   });
 
   it('301-redirects to the Spanish URL when locale is en but no English localization exists', async () => {
@@ -363,6 +431,67 @@ describe('PostDetails component SEO & JSON-LD', () => {
       ],
     });
   });
+
+  it('uses Hygraph metaTitle, metaDescription, and lastReviewedAt for NextSeo and BlogPosting dateModified', () => {
+    const customPost = {
+      ...basePost,
+      metaTitle: 'Streaming en Chrome Built-in AI: AbortController',
+      metaDescription: 'Aprende a cancelar streams con AbortController y evitar fugas de VRAM en Chrome Built-in AI.',
+      lastReviewedAt: '2026-12-10T00:00:00.000Z',
+    };
+    const { container } = render(<PostDetails post={customPost} locale="es" />);
+
+    expect(mockNextSeo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: customPost.metaTitle,
+        description: customPost.metaDescription,
+        openGraph: expect.objectContaining({
+          title: customPost.metaTitle,
+          description: customPost.metaDescription,
+          article: expect.objectContaining({
+            modifiedTime: '2026-12-10T00:00:00.000Z',
+          }),
+        }),
+      }),
+    );
+
+    const scripts = Array.from(
+      container.querySelectorAll('script[type="application/ld+json"]'),
+    ).map((el) => JSON.parse(el.textContent));
+    const blogPosting = scripts.find((s) => s['@type'] === 'BlogPosting');
+    expect(blogPosting.dateModified).toBe('2026-12-10T00:00:00.000Z');
+    expect(blogPosting.description).toBe(customPost.metaDescription);
+    expect(blogPosting.headline).toBe(customPost.title);
+  });
+
+  it('falls back to post.title and cleanly truncated excerpt (<=155 chars) when metaTitle/metaDescription are empty', () => {
+    const longExcerpt =
+      'Este es un resumen muy largo de un artículo técnico sobre arquitectura web moderna, rendimiento de Core Web Vitals, Next.js 16, Hygraph CMS, e internacionalización que supera ampliamente los 155 caracteres recomendados para Google Search.';
+
+    render(
+      <PostDetails
+        post={{ ...basePost, metaTitle: '   ', metaDescription: '', excerpt: longExcerpt }}
+        locale="es"
+      />,
+    );
+
+    const seoProps = mockNextSeo.mock.calls[0][0];
+    expect(seoProps.title).toBe(basePost.title);
+    expect(seoProps.description.length).toBeLessThanOrEqual(155);
+    expect(seoProps.description.endsWith('...')).toBe(true);
+    expect(seoProps.openGraph.title).toBe(basePost.title);
+    expect(seoProps.openGraph.description).toBe(seoProps.description);
+  });
+
+  it('truncateMetaDescription truncates on word boundaries without leaving dangling punctuation', () => {
+    expect(truncateMetaDescription(null)).toBe('');
+    expect(truncateMetaDescription('Short text.')).toBe('Short text.');
+    const input = 'Word '.repeat(40).trim();
+    const out = truncateMetaDescription(input, 155);
+    expect(out.length).toBeLessThanOrEqual(155);
+    expect(out.endsWith('...')).toBe(true);
+    expect(out).not.toMatch(/ \.\.\.$/);
+  });
 });
 
 describe('next.config.js SEO & Vercel Hobby guardrails', () => {
@@ -512,5 +641,120 @@ describe('Author, PostDetail, and SocialShare SEO/Image fixes', () => {
     expect(new Set(capturedShareUrls)).toEqual(
       new Set(['https://www.sebastian-gomez.com/post/test-post']),
     );
+  });
+
+  it('PostDetail renders breadcrumbs, reading time, progress bar, TableOfContents, SeriesNav, and conditional Updated date', () => {
+    const sampleSeries = {
+      seriesId: 'go-lang',
+      seriesTitle: 'Curso de Go (Golang) y Estructuras de Datos',
+      seriesDescription: 'Aprende Go paso a paso.',
+      currentIndex: 0,
+      total: 2,
+      chapters: [
+        { slug: 'introduccion-a-golang', title: 'Introducción a Go', isCurrent: true },
+        { slug: 'empezando-a-programar-en-go', title: 'Empezando en Go', isCurrent: false },
+      ],
+      prev: null,
+      next: { slug: 'empezando-a-programar-en-go', title: 'Empezando en Go' },
+    };
+
+    const { container } = render(
+      <RealPostDetail
+        locale="es"
+        series={sampleSeries}
+        post={{
+          slug: 'introduccion-a-golang',
+          title: 'Introducción a Go',
+          createdAt: '2023-01-02T00:00:00Z',
+          updatedAt: '2026-06-25T00:00:00Z',
+          categories: [{ name: 'Go', slug: 'go' }],
+          author: { name: 'Sebastian Gomez' },
+          content: {
+            raw: {
+              children: [
+                { type: 'heading-two', children: [{ text: 'Instalación' }] },
+                {
+                  type: 'paragraph',
+                  children: [{ text: 'Texto introductorio sobre Go.' }],
+                },
+                { type: 'heading-three', children: [{ text: 'Primer Programa' }] },
+                {
+                  type: 'code-block',
+                  children: [{ text: 'package main\nfunc main() {}' }],
+                },
+              ],
+            },
+          },
+        }}
+      />,
+    );
+
+    // Visual accessible Breadcrumb
+    const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(breadcrumb).toBeInTheDocument();
+    expect(breadcrumb).toHaveTextContent('Inicio');
+    expect(breadcrumb).toHaveTextContent('Go');
+    expect(breadcrumb).toHaveTextContent('Introducción a Go');
+
+    // Reading time & meaningful Updated date (no moment.js)
+    expect(screen.getByText('1 min de lectura')).toBeInTheDocument();
+    expect(screen.getByText(/Actualizado:/i)).toBeInTheDocument();
+
+    // Reading progress bar
+    const progressBar = screen.getByRole('progressbar', { name: /progreso de lectura/i });
+    expect(progressBar).toHaveClass('fixed', 'top-0', 'left-0', 'h-1', 'bg-indigo-500', 'z-50');
+
+    // Table of Contents + matching heading IDs
+    const toc = screen.getByRole('navigation', { name: 'Contenido' });
+    expect(toc).toBeInTheDocument();
+    expect(container.querySelector('h2#instalacion')).toBeInTheDocument();
+    expect(container.querySelector('h3#primer-programa')).toBeInTheDocument();
+
+    // Compact + Full SeriesNav
+    expect(screen.getByTestId('series-nav-compact')).toBeInTheDocument();
+    expect(screen.getByTestId('series-nav-full')).toBeInTheDocument();
+  });
+
+  it('PostDetail omits Updated label when updatedAt is on the same day as createdAt', () => {
+    render(
+      <RealPostDetail
+        locale="en"
+        post={{
+          slug: 'same-day-post',
+          title: 'Fresh Post',
+          createdAt: '2026-12-08T10:00:00Z',
+          updatedAt: '2026-12-08T14:00:00Z',
+          author: { name: 'Sebastian Gomez' },
+          content: { raw: { children: [] } },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('1 min read')).toBeInTheDocument();
+    expect(screen.queryByText(/Updated:/i)).not.toBeInTheDocument();
+  });
+
+  it('PostDetail prefers lastReviewedAt over updatedAt for the Updated date display', () => {
+    const { container } = render(
+      <RealPostDetail
+        locale="en"
+        post={{
+          slug: 'reviewed-post',
+          title: 'Reviewed Post',
+          createdAt: '2023-04-06T00:00:00Z',
+          updatedAt: '2026-06-25T00:00:00Z',
+          lastReviewedAt: '2026-12-10T00:00:00.000Z',
+          author: { name: 'Sebastian Gomez' },
+          content: { raw: { children: [] } },
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/Updated:/i)).toBeInTheDocument();
+    const times = Array.from(container.querySelectorAll('time')).map((el) =>
+      el.getAttribute('datetime'),
+    );
+    expect(times).toContain('2026-12-10T00:00:00.000Z');
+    expect(times).not.toContain('2026-06-25T00:00:00Z');
   });
 });

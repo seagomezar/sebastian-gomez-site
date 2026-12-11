@@ -1,7 +1,9 @@
 query GetPostDetails($slug: String!, $locales: [Locale!]!) {
   post(where: { slug: $slug }, locales: $locales) {
     title
+    metaTitle
     excerpt
+    metaDescription
     featuredImage {
       url
     }
@@ -14,6 +16,7 @@ query GetPostDetails($slug: String!, $locales: [Locale!]!) {
     }
     createdAt
     updatedAt
+    lastReviewedAt
     slug
     content {
       raw

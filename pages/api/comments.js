@@ -18,6 +18,16 @@ const RAW_SLUG_MAX_LEN = 300;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SLUG_REGEX = /^[a-z0-9-]+$/i;
 
+const GET_COMMENTS_QUERY = gql`
+  query GetComments($slug: String!) {
+    comments(where: { post: { slug: $slug } }, orderBy: createdAt_DESC, first: 100) {
+      name
+      createdAt
+      comment
+    }
+  }
+`;
+
 const CREATE_COMMENT_MUTATION = gql`
   mutation CreateComment($name: String!, $email: String!, $comment: String!, $slug: String!) {
     createComment(data: {name: $name, email: $email, comment: $comment, post: {connect: {slug: $slug}}}) { id }
@@ -61,10 +71,72 @@ const getClientIp = (req) => {
   return req.socket?.remoteAddress || '';
 };
 
+async function handleGetComments(req, res) {
+  const rawSlug = Array.isArray(req.query?.slug) ? req.query.slug[0] : req.query?.slug;
+
+  if (typeof rawSlug !== 'string' || rawSlug.length > RAW_SLUG_MAX_LEN) {
+    return res.status(400).json({ ok: false, error: 'Invalid post reference.' });
+  }
+
+  const trimmedSlug = rawSlug.trim();
+  if (
+    trimmedSlug.length === 0
+    || trimmedSlug.length > SLUG_MAX_LEN
+    || !SLUG_REGEX.test(trimmedSlug)
+  ) {
+    return res.status(400).json({ ok: false, error: 'Invalid post reference.' });
+  }
+
+  const graphqlAPI = process.env.NEXT_PUBLIC_GRAPHCMS_ENDPOINT;
+  const graphcmsToken = process.env.GRAPHCMS_TOKEN;
+
+  if (!graphqlAPI || !graphcmsToken) {
+    console.error('[Comments API] Missing Hygraph configuration.');
+    return res.status(500).json({
+      ok: false,
+      error: 'Unable to load comments. Please try again later.',
+    });
+  }
+
+  const graphQLClient = new GraphQLClient(graphqlAPI, {
+    headers: {
+      Authorization: `Bearer ${graphcmsToken}`,
+    },
+  });
+
+  try {
+    const result = await graphQLClient.request(GET_COMMENTS_QUERY, {
+      slug: trimmedSlug,
+    });
+
+    // Explicitly project only public comment fields — never expose Comment.email.
+    const comments = Array.isArray(result?.comments)
+      ? result.comments.map(({ name, createdAt, comment }) => ({
+        name,
+        createdAt,
+        comment,
+      }))
+      : [];
+
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.status(200).json({ comments });
+  } catch (error) {
+    console.error('[Comments API] Failed to load comments:', error);
+    return res.status(500).json({
+      ok: false,
+      error: 'Unable to load comments. Please try again later.',
+    });
+  }
+}
+
 export default async function handler(req, res) {
-  // Immediately reject non-POST requests before any external I/O (Vercel Hobby CPU guard).
+  if (req.method === 'GET') {
+    return handleGetComments(req, res);
+  }
+
+  // Immediately reject unsupported methods before any external I/O (Vercel Hobby CPU guard).
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
   }
 

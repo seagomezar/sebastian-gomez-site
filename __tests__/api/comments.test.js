@@ -1,3 +1,4 @@
+import { GraphQLClient } from 'graphql-request';
 import handler from '../../pages/api/comments';
 
 const mockRequest = jest.fn();
@@ -64,15 +65,88 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+describe('GET /api/comments', () => {
+  it.each([
+    ['missing slug', {}],
+    ['empty slug', { slug: '' }],
+    ['whitespace slug', { slug: '   ' }],
+    ['invalid characters', { slug: 'bad slug/../../etc' }],
+    ['long slug (>200)', { slug: 'a'.repeat(201) }],
+  ])('rejects invalid query (%s) with 400 and no Hygraph request', async (_label, query) => {
+    const res = mockRes();
+    await handler({ method: 'GET', query }, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.payload.ok).toBe(false);
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('queries Hygraph server-side with Bearer token, never requests or returns email, and sets edge Cache-Control', async () => {
+    mockRequest.mockResolvedValueOnce({
+      comments: [
+        {
+          name: 'Ada Lovelace',
+          createdAt: '2026-12-01T10:00:00Z',
+          comment: 'Great article!',
+          email: 'ada@secret.example',
+        },
+      ],
+    });
+
+    const res = mockRes();
+    await handler({ method: 'GET', query: { slug: 'listas-enlazadas-en-go' } }, res);
+
+    expect(GraphQLClient).toHaveBeenCalledWith(
+      'https://api.hygraph.example/graphql',
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer secret-token' },
+      }),
+    );
+
+    const [queryDoc, variables] = mockRequest.mock.calls[0];
+    expect(queryDoc).not.toMatch(/\bemail\b/i);
+    expect(queryDoc).toContain('orderBy: createdAt_DESC');
+    expect(queryDoc).toContain('first: 100');
+    expect(variables).toEqual({ slug: 'listas-enlazadas-en-go' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['Cache-Control']).toBe(
+      'public, s-maxage=300, stale-while-revalidate=3600',
+    );
+    expect(res.payload).toEqual({
+      comments: [
+        {
+          name: 'Ada Lovelace',
+          createdAt: '2026-12-01T10:00:00Z',
+          comment: 'Great article!',
+        },
+      ],
+    });
+    expect(JSON.stringify(res.payload)).not.toContain('ada@secret.example');
+  });
+
+  it('returns generic 500 without leaking raw Hygraph errors on GET failure', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockRequest.mockRejectedValueOnce(new Error('Hygraph internal secret token failure'));
+
+    const res = mockRes();
+    await handler({ method: 'GET', query: { slug: 'listas-enlazadas-en-go' } }, res);
+
+    expect(res.statusCode).toBe(500);
+    expect(res.payload.ok).toBe(false);
+    expect(JSON.stringify(res.payload)).not.toContain('Hygraph internal secret token failure');
+  });
+});
+
 describe('POST /api/comments', () => {
-  it.each(['GET', 'PUT', 'DELETE', 'PATCH'])(
-    'immediately rejects %s with 405 Method Not Allowed and Allow: POST before external I/O',
+  it.each(['PUT', 'DELETE', 'PATCH'])(
+    'immediately rejects %s with 405 Method Not Allowed and Allow: GET, POST before external I/O',
     async (method) => {
       const res = mockRes();
       await handler({ method, body: validBody() }, res);
 
       expect(res.statusCode).toBe(405);
-      expect(res.headers.Allow).toBe('POST');
+      expect(res.headers.Allow).toBe('GET, POST');
       expect(res.payload).toEqual({ ok: false, error: 'Method Not Allowed' });
       expect(mockRequest).not.toHaveBeenCalled();
       expect(global.fetch).not.toHaveBeenCalled();

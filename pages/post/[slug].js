@@ -15,7 +15,9 @@ import {
   getPostDetails,
   getCategories,
   getSimilarPosts,
+  getSeriesPosts,
 } from '../../services';
+import { getSeriesForPost, matchSeriesForSlug } from '../../lib/series';
 import AdjacentPosts from '../../sections/AdjacentPosts';
 
 const SITE_URL = 'https://www.sebastian-gomez.com';
@@ -29,11 +31,39 @@ const AUTHOR_SAME_AS = [
   'https://developers.google.com/profile/u/sebastian-gomez',
 ];
 
+const META_DESCRIPTION_MAX_LENGTH = 155;
+
+export function truncateMetaDescription(text, maxLength = META_DESCRIPTION_MAX_LENGTH) {
+  if (typeof text !== 'string') {
+    return '';
+  }
+
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+
+  const ellipsis = '...';
+  const budget = Math.max(0, maxLength - ellipsis.length);
+  const sliced = normalized.slice(0, budget);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const boundary = lastSpace > 0 ? sliced.slice(0, lastSpace) : sliced;
+  const cleaned = boundary.replace(/[\s,.;:!?-]+$/, '') || sliced.trim();
+
+  return `${cleaned}${ellipsis}`;
+}
+
 function serializeJsonLd(data) {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
-function PostDetails({ post, locale = 'es', navCategories, relatedPosts }) {
+function PostDetails({
+  post,
+  locale = 'es',
+  navCategories,
+  relatedPosts,
+  seriesData = null,
+}) {
   const router = useRouter();
 
   if (router.isFallback) {
@@ -51,14 +81,19 @@ function PostDetails({ post, locale = 'es', navCategories, relatedPosts }) {
   const categories = post.categories || [];
   const primaryCategory = categories[0];
 
+  const seoTitle = post.metaTitle?.trim() || post.title;
+  const seoDescription =
+    post.metaDescription?.trim() || truncateMetaDescription(post.excerpt, META_DESCRIPTION_MAX_LENGTH);
+  const modifiedDate = post.lastReviewedAt || post.updatedAt || post.createdAt;
+
   const blogPostingJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
     headline: post.title,
-    description: post.excerpt,
+    description: seoDescription,
     ...(post.featuredImage?.url ? { image: [post.featuredImage.url] } : {}),
     datePublished: post.createdAt,
-    dateModified: post.updatedAt || post.createdAt,
+    dateModified: modifiedDate,
     inLanguage: locale === 'en' ? 'en' : 'es',
     author: {
       '@type': 'Person',
@@ -121,8 +156,8 @@ function PostDetails({ post, locale = 'es', navCategories, relatedPosts }) {
   return (
     <div className="container mx-auto md:px-10 mb-8">
       <NextSeo
-        title={post.title}
-        description={post.excerpt}
+        title={seoTitle}
+        description={seoDescription}
         canonical={canonicalUrl}
         languageAlternates={
           hasEnglish
@@ -134,14 +169,14 @@ function PostDetails({ post, locale = 'es', navCategories, relatedPosts }) {
             : undefined
         }
         openGraph={{
-          title: post.title,
-          description: post.excerpt,
+          title: seoTitle,
+          description: seoDescription,
           url: canonicalUrl,
           locale: ogLocale,
           type: 'article',
           article: {
             publishedTime: post.createdAt,
-            modifiedTime: post.updatedAt || post.createdAt,
+            modifiedTime: modifiedDate,
             authors: post.author?.name ? [post.author.name] : [],
             tags: categories.map((cat) => cat.name),
           },
@@ -178,14 +213,14 @@ function PostDetails({ post, locale = 'es', navCategories, relatedPosts }) {
             locale={locale}
             availableLocales={post.availableLocales}
           />
-          <PostDetail post={post} locale={locale} />
+          <PostDetail post={post} locale={locale} series={seriesData} />
           <Author author={post.author} />
           <AdjacentPosts
             slug={post.slug}
             createdAt={post.createdAt}
           />
           <CommentsForm slug={post.slug} />
-          <Comments slug={post.slug} />
+          <Comments slug={post.slug} locale={locale} />
         </div>
         <div className="col-span-1 lg:col-span-4">
           <div className="relative lg:sticky top-8">
@@ -194,6 +229,7 @@ function PostDetails({ post, locale = 'es', navCategories, relatedPosts }) {
               slug={post.slug}
               categories={categories.map((category) => category.slug)}
               relatedPosts={relatedPosts}
+              locale={locale}
             />
             <Categories categories={navCategories} />
           </div>
@@ -245,9 +281,24 @@ export async function getStaticProps({ params, locale: rawLocale = 'es' }) {
   }
 
   const categorySlugs = (data.categories || []).map((category) => category.slug);
-  const relatedPosts = categorySlugs.length
-    ? (await getSimilarPosts(categorySlugs, data.slug)) || []
-    : [];
+  const belongsToSeries = Boolean(matchSeriesForSlug(data.slug));
+
+  const [relatedPosts, allSeriesPosts] = await Promise.all([
+    categorySlugs.length
+      ? Promise.resolve(getSimilarPosts(categorySlugs, data.slug)).then(
+          (res) => res || []
+        )
+      : Promise.resolve([]),
+    belongsToSeries && typeof getSeriesPosts === 'function'
+      ? Promise.resolve(getSeriesPosts())
+          .then((res) => (Array.isArray(res) ? res : []))
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
+  const seriesData = belongsToSeries
+    ? getSeriesForPost(data.slug, allSeriesPosts, locale)
+    : null;
 
   return {
     props: {
@@ -255,6 +306,7 @@ export async function getStaticProps({ params, locale: rawLocale = 'es' }) {
       locale,
       navCategories: navCategories || [],
       relatedPosts,
+      seriesData: seriesData || null,
     },
     revalidate: REVALIDATE_SECONDS,
   };

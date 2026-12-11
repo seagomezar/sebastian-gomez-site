@@ -1,8 +1,7 @@
-import React from 'react';
 import Image from 'next/image';
-import moment from 'moment';
 import Link from 'next/link';
 
+import { formatDate } from '../lib/formatDate';
 import { grpahCMSImageLoader } from '../util';
 
 // Compact "recommended reading" sidebar for the conference landing page.
@@ -33,7 +32,7 @@ function ConferenceRelatedPosts({ posts = [] }) {
               </div>
               <div className="flex-grow ml-4">
                 <p className="text-gray-600 font-xs">
-                  {moment(node.createdAt).format('MMM DD, YYYY')}
+                  {formatDate(node.createdAt, 'es')}
                 </p>
                 <Link href={`/post/${node.slug}`} className="text-md">
                   {node.title}

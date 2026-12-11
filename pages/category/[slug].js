@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { NextSeo } from 'next-seo';
@@ -70,6 +71,26 @@ function CategoryPost({ category, posts = [], categories }) {
             }}
           />
         </Head>
+      )}
+      {category && (
+        <nav aria-label="Breadcrumb" className="mb-3">
+          <ol className="flex flex-wrap items-center gap-2 text-sm text-white/80">
+            <li>
+              <Link
+                href="/"
+                className="hover:text-white underline-offset-4 hover:underline transition"
+              >
+                Inicio
+              </Link>
+            </li>
+            <li aria-hidden="true" className="text-white/50">
+              →
+            </li>
+            <li aria-current="page" className="text-white font-medium">
+              {category.name}
+            </li>
+          </ol>
+        </nav>
       )}
       <h1 className="text-2xl sm:text-3xl font-bold text-white mb-6">
         {title}

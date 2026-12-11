@@ -1,6 +1,9 @@
-import React from 'react';
 import { render, screen } from '@testing-library/react';
-import getContentFragment from '../../services/parsing';
+import getContentFragment, {
+  slugifyHeading,
+  extractHeadings,
+  estimateReadingTime,
+} from '../../services/parsing';
 
 // Mock Next.js Link
 jest.mock('next/link', () => ({ children, href }) => <a href={href}>{children}</a>);
@@ -107,16 +110,19 @@ describe('getContentFragment', () => {
     expect(boldItem.tagName).toBe('STRONG');
   });
 
-  it('renders a code block correctly', () => {
+  it('renders a code block correctly with CodeBlock wrapper and language class', () => {
     const obj = {
       type: 'code-block',
       children: [{ text: 'console.log("Hello World");' }],
     };
     const result = getContentFragment(0, null, obj, 'code-block');
-    render(result);
-    const codeElement = screen.getByText('console.log("Hello World");');
+    const { container } = render(result);
+    const codeElement = container.querySelector('code');
     expect(codeElement).toBeInTheDocument();
+    expect(codeElement).toHaveTextContent('console.log("Hello World");');
     expect(codeElement).toHaveClass('language-javascript');
+    expect(screen.getByText('JavaScript')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /copiar código javascript/i })).toBeInTheDocument();
   });
 
   it('renders a Hygraph RichText table with headers, body rows, and inline code', () => {
@@ -247,7 +253,7 @@ describe('getContentFragment', () => {
     expect(screen.getByText('#proofreader-api').tagName).toBe('CODE');
   });
 
-  it('renders heading-three as a semantic <h3> element (not <h2>)', () => {
+  it('renders heading-three as a semantic <h3> element (not <h2>) with deterministic id and scroll-mt-24', () => {
     const result = getContentFragment(
       0,
       ['Subsección Técnica'],
@@ -258,6 +264,8 @@ describe('getContentFragment', () => {
     const heading = screen.getByRole('heading', { level: 3, name: 'Subsección Técnica' });
     expect(heading).toBeInTheDocument();
     expect(heading.tagName).toBe('H3');
+    expect(heading).toHaveAttribute('id', 'subseccion-tecnica');
+    expect(heading).toHaveClass('scroll-mt-24');
   });
 
   it('renders block-quote as a semantic <blockquote> element with inline children', () => {
@@ -300,5 +308,80 @@ describe('getContentFragment', () => {
     expect(blockquote).toBeInTheDocument();
     expect(blockquote).toHaveTextContent('Nota importante sobre ISR');
     expect(screen.getByText('ISR').tagName).toBe('CODE');
+  });
+
+  it('injects matching deduplicated heading IDs across repeated H2/H3 nodes', () => {
+    const raw = {
+      children: [
+        { type: 'heading-two', children: [{ text: 'Configuración Inicial' }] },
+        {
+          type: 'heading-three',
+          children: [{ text: 'Uso de ' }, { code: true, text: 'AbortController' }],
+        },
+        { type: 'heading-two', children: [{ text: 'Configuración Inicial' }] },
+        { type: 'heading-two', children: [{ text: 'Configuración Inicial' }] },
+      ],
+    };
+
+    const headings = extractHeadings(raw);
+    expect(headings).toEqual([
+      { id: 'configuracion-inicial', text: 'Configuración Inicial', level: 2 },
+      { id: 'uso-de-abortcontroller', text: 'Uso de AbortController', level: 3 },
+      { id: 'configuracion-inicial-2', text: 'Configuración Inicial', level: 2 },
+      { id: 'configuracion-inicial-3', text: 'Configuración Inicial', level: 2 },
+    ]);
+
+    const headingCounts = new Map();
+    const fragments = raw.children.map((node, index) => {
+      const children = node.children.map((item, i) =>
+        getContentFragment(i, item.text, item, item.type)
+      );
+      return getContentFragment(index, children, node, node.type, { headingCounts });
+    });
+
+    const { container } = render(<div>{fragments}</div>);
+    const domHeadings = Array.from(container.querySelectorAll('h2, h3'));
+    expect(domHeadings.map((el) => el.id)).toEqual(headings.map((h) => h.id));
+    domHeadings.forEach((el) => {
+      expect(el).toHaveClass('scroll-mt-24');
+    });
+  });
+});
+
+describe('slugifyHeading & estimateReadingTime', () => {
+  it('strips Spanish diacritics and deduplicates repeated slugs deterministically', () => {
+    expect(slugifyHeading('¿Cómo diseñar arquitecturas en España y Ñ?')).toBe(
+      'como-disenar-arquitecturas-en-espana-y-n'
+    );
+    expect(slugifyHeading('!!!')).toBe('section');
+
+    const seen = new Map();
+    expect(slugifyHeading('Ejemplos', seen)).toBe('ejemplos');
+    expect(slugifyHeading('Ejemplos', seen)).toBe('ejemplos-2');
+    expect(slugifyHeading('Ejemplos', seen)).toBe('ejemplos-3');
+    expect(slugifyHeading('Ejemplos 2', seen)).toBe('ejemplos-2-2');
+  });
+
+  it('estimates reading time at 220 WPM across text and code blocks with a 1-minute floor', () => {
+    expect(estimateReadingTime(null)).toBe(1);
+    expect(estimateReadingTime({ children: [] })).toBe(1);
+
+    const words220 = Array.from({ length: 220 }, (_, i) => `word${i}`).join(' ');
+    expect(
+      estimateReadingTime({
+        children: [{ type: 'paragraph', children: [{ text: words220 }] }],
+      })
+    ).toBe(1);
+
+    const words200 = Array.from({ length: 200 }, (_, i) => `text${i}`).join(' ');
+    const code50 = Array.from({ length: 50 }, (_, i) => `var${i}`).join(' ');
+    expect(
+      estimateReadingTime({
+        children: [
+          { type: 'paragraph', children: [{ text: words200 }] },
+          { type: 'code-block', children: [{ text: code50 }] },
+        ],
+      })
+    ).toBe(2);
   });
 });

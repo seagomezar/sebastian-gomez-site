@@ -1,6 +1,5 @@
-import React from 'react';
-import moment from 'moment';
 import Link from 'next/link';
+import { formatDate } from '../lib/formatDate';
 
 function FeaturedImage({ imageUrl }) {
   return (
@@ -19,11 +18,11 @@ function GradientOverlay() {
   );
 }
 
-function CardHeader({ date, title }) {
+function CardHeader({ date, title, locale = 'es' }) {
   return (
     <div className="flex flex-col rounded-lg p-4 items-center justify-center absolute w-full h-full">
       <p className="text-white text-shadow font-semibold text-xs">
-        {moment(date).format('MMM DD, YYYY')}
+        <time dateTime={date}>{formatDate(date, locale)}</time>
       </p>
       <p className="text-white text-shadow font-semibold text-2xl text-center">
         {title}
@@ -61,12 +60,12 @@ function NavigationArrow({ direction, onClick }) {
   );
 }
 
-function AdjacentPostCard({ post, position, onNavigationClick }) {
+function AdjacentPostCard({ post, position, onNavigationClick, locale = 'es' }) {
   return (
     <div className="relative w-full h-72">
       <FeaturedImage imageUrl={post.featuredImage?.url} />
       <GradientOverlay />
-      <CardHeader date={post.createdAt} title={post.title} />
+      <CardHeader date={post.createdAt} title={post.title} locale={locale} />
       <Link href={`/post/${post.slug}`} className="z-10 cursor-pointer absolute w-full h-full" aria-label={`Go to ${post.title}`} />
       {position === 'LEFT' && (
         <NavigationArrow

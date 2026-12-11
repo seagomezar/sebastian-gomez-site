@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import * as ga from '../../lib/analytics';
 
 const VIEWPORT_WIDTHS = {
   desktop: '100%',
@@ -37,7 +38,28 @@ function ProjectCard({
     setActiveSlide((prev) => (prev + 1) % gallery.length);
   };
 
+  const trackDemoOpen = (interactionType, targetProject = project, destinationUrl) => {
+    ga.event({
+      action: 'portfolio_demo_open',
+      category: 'portfolio',
+      label: targetProject?.name || targetProject?.title,
+      project_id: targetProject?.id,
+      interaction_type: interactionType,
+      ...(destinationUrl ? { destination_url: destinationUrl } : {}),
+    });
+  };
+
   const setMode = (targetMode) => {
+    if (
+      (targetMode === 'inline' && previewMode === 'static') ||
+      (targetMode === 'fullscreen' && previewMode !== 'fullscreen')
+    ) {
+      trackDemoOpen(
+        targetMode === 'fullscreen' ? 'fullscreen_demo' : 'inline_demo',
+        project,
+        project.liveUrl
+      );
+    }
     if (onChangePreviewMode) {
       onChangePreviewMode(targetMode);
     }
@@ -135,6 +157,9 @@ function ProjectCard({
                   href={project.liveUrl}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={() =>
+                    trackDemoOpen('live_url', project, project.liveUrl)
+                  }
                   className="text-xs font-medium text-gray-700 hover:text-pink-600 px-2.5 py-1.5"
                 >
                   Abrir en pestaña ↗
@@ -357,6 +382,9 @@ function ProjectCard({
             href={project.repoUrl}
             target="_blank"
             rel="noreferrer"
+            onClick={() =>
+              trackDemoOpen('github_repo', project, project.repoUrl)
+            }
             className="inline-flex items-center justify-center gap-1.5 text-gray-700 hover:text-pink-600 font-medium text-base px-4 py-2 transition"
           >
             <span>Ver Repositorio</span>
@@ -371,10 +399,12 @@ function ProjectCard({
             {prevProject && (
               <button
                 type="button"
-                onClick={() =>
-                  onSelectAdjacentProject &&
-                  onSelectAdjacentProject(prevProject.id)
-                }
+                onClick={() => {
+                  trackDemoOpen('fullscreen_demo', prevProject, prevProject.liveUrl);
+                  if (onSelectAdjacentProject) {
+                    onSelectAdjacentProject(prevProject.id);
+                  }
+                }}
                 className="font-medium text-gray-700 hover:text-pink-600 cursor-pointer"
               >
                 ← Anterior: {prevProject.name}
@@ -383,10 +413,12 @@ function ProjectCard({
             {nextProject && (
               <button
                 type="button"
-                onClick={() =>
-                  onSelectAdjacentProject &&
-                  onSelectAdjacentProject(nextProject.id)
-                }
+                onClick={() => {
+                  trackDemoOpen('fullscreen_demo', nextProject, nextProject.liveUrl);
+                  if (onSelectAdjacentProject) {
+                    onSelectAdjacentProject(nextProject.id);
+                  }
+                }}
                 className="font-medium text-gray-700 hover:text-pink-600 cursor-pointer"
               >
                 Siguiente: {nextProject.name} →
@@ -402,6 +434,9 @@ function ProjectCard({
                 href={project.repoUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() =>
+                  trackDemoOpen('github_repo', project, project.repoUrl)
+                }
                 className="text-pink-600 hover:underline font-medium"
               >
                 Ver Código en GitHub ↗

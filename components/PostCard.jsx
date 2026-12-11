@@ -1,9 +1,8 @@
-import React from 'react';
 import Image from 'next/image';
-import moment from 'moment';
 import Link from 'next/link';
+import { formatDate } from '../lib/formatDate';
 
-function PostCard({ post }) {
+function PostCard({ post, locale = 'es' }) {
   return (
     <article className="bg-white shadow-lg rounded-lg p-4 lg:p-8 pb-12 mb-8">
       <h2 className="transition duration-700 text-center mb-8 cursor-pointer hover:text-pink-600 text-3xl font-semibold">
@@ -42,7 +41,7 @@ function PostCard({ post }) {
             />
           </svg>
           <time dateTime={post.createdAt} className="align-middle">
-            {moment(post.createdAt).format('MMM DD, YYYY')}
+            {formatDate(post.createdAt, locale)}
           </time>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 jest.mock('next/router', () => ({
   useRouter: () => ({ pathname: '/about', asPath: '/about', locale: 'es' }),
@@ -26,7 +26,12 @@ jest.mock('../../services', () => ({
   getRecentPosts: jest.fn(),
 }));
 
+jest.mock('../../lib/analytics', () => ({
+  event: jest.fn(),
+}));
+
 import { getSite, getCategories, getRecentPosts } from '../../services';
+import * as ga from '../../lib/analytics';
 import About, { getStaticProps } from '../../pages/about';
 
 describe('about getStaticProps', () => {
@@ -34,6 +39,7 @@ describe('about getStaticProps', () => {
     getSite.mockReset();
     getCategories.mockReset();
     getRecentPosts.mockReset();
+    ga.event.mockReset();
     getCategories.mockResolvedValue([{ name: 'IA', slug: 'ia', count: 5 }]);
     getRecentPosts.mockResolvedValue([{ slug: 'post-1', title: 'Post 1' }]);
   });
@@ -105,5 +111,42 @@ describe('about getStaticProps', () => {
     expect(screen.getByText('Post Reciente 1')).toBeInTheDocument();
     expect(getCategories).not.toHaveBeenCalled();
     expect(getRecentPosts).not.toHaveBeenCalled();
+  });
+
+  it('renders bilingual conversion CTA card and fires contact_cta_click on interaction', () => {
+    const { rerender } = render(
+      <About
+        site={{ about: { raw: { children: [] } } }}
+        locale="es"
+        categories={[{ name: 'IA', slug: 'ia', count: 5 }]}
+        recentPosts={[]}
+      />
+    );
+
+    const linkedInCta = screen.getByRole('link', { name: 'Contactar en LinkedIn' });
+    fireEvent.click(linkedInCta);
+    expect(ga.event).toHaveBeenCalledWith({
+      action: 'contact_cta_click',
+      category: 'conversion',
+      label: 'about_linkedin',
+    });
+
+    ga.event.mockClear();
+    rerender(
+      <About
+        site={{ about: { raw: { children: [] } } }}
+        locale="en"
+        categories={[{ name: 'IA', slug: 'ia', count: 5 }]}
+        recentPosts={[]}
+      />
+    );
+
+    const talksCta = screen.getByRole('link', { name: 'View Talks' });
+    fireEvent.click(talksCta);
+    expect(ga.event).toHaveBeenCalledWith({
+      action: 'contact_cta_click',
+      category: 'conversion',
+      label: 'about_talks',
+    });
   });
 });

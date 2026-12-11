@@ -7,7 +7,14 @@ jest.mock('@apollo/client', () => ({
 }));
 
 import { ApolloClient } from '@apollo/client';
-import { getConferenceDetails, submitConferenceFeedback, getCategoryPageData, getPostDetails, getCategories } from '../../services';
+import {
+  getConferenceDetails,
+  submitConferenceFeedback,
+  getCategoryPageData,
+  getPostDetails,
+  getCategories,
+  getComments,
+} from '../../services';
 
 describe('ApolloClient configuration', () => {
   it('disables query caching so SSR Lambdas never serve stale CMS responses', () => {
@@ -136,6 +143,44 @@ describe('getCategoryPageData', () => {
     const result = await getCategoryPageData('empty');
 
     expect(result).toEqual({ category, posts: [] });
+  });
+});
+
+describe('getComments', () => {
+  beforeEach(() => {
+    mockQuery.mockReset();
+  });
+
+  afterEach(() => {
+    delete global.fetch;
+  });
+
+  it('fetches comments from /api/comments?slug=... instead of querying Hygraph directly', async () => {
+    const comments = [
+      { name: 'Ada', createdAt: '2026-12-01T00:00:00Z', comment: 'Great guide!' },
+    ];
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({ comments }),
+    });
+
+    const result = await getComments('listas-enlazadas-en-go');
+
+    expect(result).toEqual(comments);
+    expect(global.fetch).toHaveBeenCalledWith('/api/comments?slug=listas-enlazadas-en-go');
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('returns an empty array safely on HTTP error, network failure, or empty slug', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce({ ok: false, status: 500 });
+    expect(await getComments('my-post')).toEqual([]);
+
+    global.fetch = jest.fn().mockRejectedValueOnce(new Error('offline'));
+    expect(await getComments('my-post')).toEqual([]);
+
+    global.fetch = jest.fn();
+    expect(await getComments('')).toEqual([]);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });
 

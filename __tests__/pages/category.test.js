@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 
 // Unit-tests the category page's ISR getStaticProps & getStaticPaths:
 // unknown slug -> cached 404, known-but-empty -> 200 props with empty posts,
@@ -109,7 +109,12 @@ describe('category/[slug] ISR', () => {
     expect(h2s[0]).toHaveTextContent('Guía React 19');
     expect(h2s[1]).toHaveTextContent('Hooks Avanzados');
 
-    expect(screen.getByText('React')).toBeInTheDocument();
+    const breadcrumbNav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(breadcrumbNav).getByRole('link', { name: 'Inicio' })).toHaveAttribute('href', '/');
+    const currentCrumb = within(breadcrumbNav).getByText('React');
+    expect(currentCrumb).toHaveAttribute('aria-current', 'page');
+
+    expect(screen.getAllByText('React').length).toBeGreaterThanOrEqual(2);
     expect(getCategories).not.toHaveBeenCalled();
   });
 });

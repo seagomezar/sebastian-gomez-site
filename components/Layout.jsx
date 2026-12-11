@@ -1,5 +1,6 @@
 import React from 'react';
 import Header from './Header';
+import Footer from './Footer';
 import CookieConsent from './CookieConsent';
 
 const extractBlogCategories = (children) => {
@@ -33,6 +34,7 @@ function Layout({ children, categories }) {
       <main id="main-content">
         {children}
       </main>
+      <Footer categories={resolvedCategories} />
       <CookieConsent />
     </>
   );

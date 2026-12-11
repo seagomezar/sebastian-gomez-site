@@ -2,6 +2,127 @@ import React, { memo } from 'react';
 import YouTube from 'react-youtube';
 import Link from 'next/link';
 import Image from 'next/image';
+import CodeBlock from '../components/CodeBlock';
+
+const extractNodeText = (node) => {
+  if (!node) return '';
+  if (typeof node === 'string') return node;
+  if (typeof node.text === 'string') return node.text;
+  if (Array.isArray(node.children)) {
+    return node.children.map(extractNodeText).join('');
+  }
+  return '';
+};
+
+const extractFallbackPlainText = (value) => {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    return value.map(extractFallbackPlainText).join('');
+  }
+  if (value && typeof value === 'object' && value.props?.children !== undefined) {
+    return extractFallbackPlainText(value.props.children);
+  }
+  return '';
+};
+
+const collectWordsText = (node) => {
+  if (!node) return '';
+  if (typeof node === 'string') return node;
+  if (typeof node.text === 'string') return node.text;
+  if (Array.isArray(node.children)) {
+    const hasBlockChild = node.children.some(
+      (child) =>
+        child &&
+        typeof child === 'object' &&
+        Array.isArray(child.children) &&
+        child.type !== 'link'
+    );
+    return node.children
+      .map(collectWordsText)
+      .filter(Boolean)
+      .join(hasBlockChild ? ' ' : '');
+  }
+  return '';
+};
+
+export const slugifyHeading = (text, seenCounts) => {
+  const base =
+    String(text || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'section';
+
+  if (!seenCounts) {
+    return base;
+  }
+
+  const isMap = seenCounts instanceof Map;
+  const hasKey = (key) =>
+    isMap ? seenCounts.has(key) : Object.prototype.hasOwnProperty.call(seenCounts, key);
+  const getVal = (key) => (isMap ? seenCounts.get(key) : seenCounts[key]);
+  const setVal = (key, val) => {
+    if (isMap) {
+      seenCounts.set(key, val);
+    } else {
+      seenCounts[key] = val;
+    }
+  };
+
+  if (!hasKey(base)) {
+    setVal(base, 1);
+    return base;
+  }
+
+  let suffix = getVal(base) + 1;
+  let candidate = `${base}-${suffix}`;
+  while (hasKey(candidate)) {
+    suffix += 1;
+    candidate = `${base}-${suffix}`;
+  }
+  setVal(base, suffix);
+  setVal(candidate, 1);
+  return candidate;
+};
+
+export const extractHeadings = (raw) => {
+  const nodes = Array.isArray(raw) ? raw : raw?.children;
+  if (!Array.isArray(nodes) || nodes.length === 0) {
+    return [];
+  }
+
+  const seenCounts = new Map();
+  const headings = [];
+
+  for (const node of nodes) {
+    if (!node || (node.type !== 'heading-two' && node.type !== 'heading-three')) {
+      continue;
+    }
+
+    const text = extractNodeText(node).trim();
+    if (!text) continue;
+
+    const id = slugifyHeading(text, seenCounts);
+    headings.push({
+      id,
+      text,
+      level: node.type === 'heading-two' ? 2 : 3,
+    });
+  }
+
+  return headings;
+};
+
+export const estimateReadingTime = (raw) => {
+  const root = Array.isArray(raw) ? { children: raw } : raw;
+  const combinedText = collectWordsText(root).trim();
+  if (!combinedText) {
+    return 1;
+  }
+  const words = combinedText.split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 220));
+};
 
 const getModifiedText = (index, text, obj) => {
   let modifiedText = text;
@@ -27,16 +148,24 @@ const getModifiedText = (index, text, obj) => {
   return modifiedText;
 };
 
-const HeadingTwo = memo(({ index, modifiedText }) => (
-  <h2 key={`h2-${index}`} className="text-2xl font-bold mb-4 mt-10 text-gray-800">
+const HeadingTwo = memo(({ index, modifiedText, headingId }) => (
+  <h2
+    id={headingId}
+    key={`h2-${index}`}
+    className="text-2xl font-bold mb-4 mt-10 text-gray-800 scroll-mt-24"
+  >
     {modifiedText && modifiedText.map((item, i) => (
       <React.Fragment key={`h2-${i}-2`}>{item}</React.Fragment>
     ))}
   </h2>
 ));
 
-const HeadingThree = memo(({ index, modifiedText }) => (
-  <h3 key={`h3-${index}`} className="text-xl font-semibold mb-4 mt-8 text-gray-800">
+const HeadingThree = memo(({ index, modifiedText, headingId }) => (
+  <h3
+    id={headingId}
+    key={`h3-${index}`}
+    className="text-xl font-semibold mb-4 mt-8 text-gray-800 scroll-mt-24"
+  >
     {modifiedText && modifiedText.map((item, i) => (
       <React.Fragment key={`h3-${i}-2`}>{item}</React.Fragment>
     ))}
@@ -163,38 +292,18 @@ const LinkElement = memo(({ obj }) => (
   </Link>
 ));
 
-const CodeBlock = memo(({ obj }) => {
-  // Extract raw text from children to ensure Prism gets clean code
-  const text = obj.children?.map((child) => child.text ?? '').join('') || '';
-
-  // Simple heuristic for auto-detection if language is missing
-  let language = obj?.language || (obj?.className ? obj.className.replace('language-', '') : null);
-
-  if (!language && typeof text === 'string') {
-    if (text.includes('def ') || text.includes('import ') || text.includes('print(')) {
-      language = 'python';
-    } else if (text.includes('console.log') || text.includes('const ') || text.includes('=>') || text.includes('function')) {
-      language = 'javascript';
-    } else if (text.startsWith('$') || text.includes('npm run') || text.includes('yarn add')) {
-      language = 'bash';
-    } else {
-      language = 'text';
-    }
-  } else if (!language) {
-    language = 'text';
+const extractCodeText = (obj, fallbackText) => {
+  if (Array.isArray(obj?.children)) {
+    return obj.children.map((child) => extractNodeText(child)).join('');
   }
-
-  return (
-    <div className="my-6">
-      <pre
-        suppressHydrationWarning
-        className="rounded-lg p-4 bg-gray-900 overflow-x-auto text-sm leading-relaxed text-gray-100 shadow-lg"
-      >
-        <code suppressHydrationWarning className={`language-${language}`}>{text}</code>
-      </pre>
-    </div>
-  );
-});
+  if (typeof fallbackText === 'string') {
+    return fallbackText;
+  }
+  if (Array.isArray(fallbackText)) {
+    return fallbackText.map((item) => (typeof item === 'string' ? item : '')).join('');
+  }
+  return '';
+};
 
 const Iframe = memo(({ obj }) => {
   if (!obj.url) return null;
@@ -366,13 +475,42 @@ const BlockQuote = memo(({ index, modifiedText, obj }) => {
   );
 });
 
-const getContentFragment = (index, text, obj, type) => {
+const resolveHeadingId = (obj, text, options) => {
+  if (options?.headingId) {
+    return options.headingId;
+  }
+  const headingText = (extractNodeText(obj) || extractFallbackPlainText(text)).trim();
+  if (!headingText) {
+    return undefined;
+  }
+  return slugifyHeading(headingText, options?.headingCounts);
+};
+
+const getContentFragment = (index, text, obj, type, options = {}) => {
   const modifiedText = getModifiedText(index, text, obj);
   switch (type) {
-    case 'heading-two':
-      return <HeadingTwo key={index} index={index} modifiedText={modifiedText} />;
-    case 'heading-three':
-      return <HeadingThree key={index} index={index} modifiedText={modifiedText} />;
+    case 'heading-two': {
+      const headingId = resolveHeadingId(obj, text, options);
+      return (
+        <HeadingTwo
+          key={index}
+          index={index}
+          modifiedText={modifiedText}
+          headingId={headingId}
+        />
+      );
+    }
+    case 'heading-three': {
+      const headingId = resolveHeadingId(obj, text, options);
+      return (
+        <HeadingThree
+          key={index}
+          index={index}
+          modifiedText={modifiedText}
+          headingId={headingId}
+        />
+      );
+    }
     case 'paragraph':
       return <Paragraph key={index} index={index} modifiedText={modifiedText} />;
     case 'heading-four':
@@ -398,8 +536,22 @@ const getContentFragment = (index, text, obj, type) => {
       );
     case 'link':
       return <LinkElement key={index} obj={obj} />;
-    case 'code-block':
-      return <CodeBlock key={index} text={text} obj={obj} />;
+    case 'code-block': {
+      const codeText = extractCodeText(obj, text);
+      const rawLanguage =
+        obj?.language ||
+        (typeof obj?.className === 'string'
+          ? obj.className.replace(/^language-/i, '')
+          : undefined);
+      return (
+        <CodeBlock
+          key={index}
+          code={codeText}
+          language={rawLanguage}
+          locale={options?.locale || 'es'}
+        />
+      );
+    }
     case 'iframe':
       return <Iframe key={index} obj={obj} />;
     case 'table':

@@ -1,4 +1,5 @@
 import { ApolloClient, InMemoryCache, HttpLink } from '@apollo/client';
+import gql from 'graphql-tag';
 
 import {
     GetPosts as GET_POSTS_QUERY,
@@ -11,13 +12,94 @@ import { GetSimilarPosts as GET_SIMILAR_POSTS_QUERY } from './graphql/queries/ge
 import { GetAdjacentPosts as GET_ADJACENT_POSTS_QUERY } from './graphql/queries/getAdjacentPosts.gql';
 import { GetCategoryPost as GET_CATEGORY_POST_QUERY } from './graphql/queries/getCategoryPost.gql';
 import { GetFeaturedPosts as GET_FEATURED_POSTS_QUERY } from './graphql/queries/getFeaturedPosts.gql';
-import { GetComments as GET_COMMENTS_QUERY } from './graphql/queries/getComments.gql';
 import { GetSite as GET_SITE_QUERY } from './graphql/queries/getSite.gql';
 import { GetRecentPosts as GET_RECENT_POSTS_QUERY } from './graphql/queries/getRecentPosts.gql';
 import { GetConference as GET_CONFERENCE_QUERY } from './graphql/queries/getConference.gql';
 
 const POSTS_PAGE_SIZE = 100;
 const MAX_PAGINATION_PAGES = 50;
+
+const GET_SEARCH_INDEX_QUERY = gql`
+    query GetSearchIndex($first: Int = 100, $after: String) {
+        postsConnection(first: $first, after: $after, orderBy: createdAt_DESC) {
+            pageInfo {
+                hasNextPage
+                endCursor
+            }
+            edges {
+                node {
+                    slug
+                    title
+                    excerpt
+                    createdAt
+                    categories {
+                        name
+                        slug
+                    }
+                    localizations(locales: [en], includeCurrent: false) {
+                        locale
+                        title
+                        excerpt
+                    }
+                }
+            }
+        }
+    }
+`;
+
+const GET_FEED_POSTS_QUERY = gql`
+    query GetFeedPosts($first: Int = 100, $after: String) {
+        postsConnection(first: $first, after: $after, orderBy: createdAt_DESC) {
+            pageInfo {
+                hasNextPage
+                endCursor
+            }
+            edges {
+                node {
+                    slug
+                    title
+                    excerpt
+                    createdAt
+                    updatedAt
+                    author {
+                        name
+                    }
+                    categories {
+                        name
+                        slug
+                    }
+                    localizations(includeCurrent: false) {
+                        locale
+                        title
+                        excerpt
+                    }
+                }
+            }
+        }
+    }
+`;
+
+const GET_SERIES_POSTS_QUERY = gql`
+    query GetSeriesPosts($first: Int = 100, $after: String) {
+        postsConnection(first: $first, after: $after, orderBy: createdAt_ASC) {
+            pageInfo {
+                hasNextPage
+                endCursor
+            }
+            edges {
+                node {
+                    slug
+                    title
+                    createdAt
+                    localizations(includeCurrent: false) {
+                        locale
+                        title
+                    }
+                }
+            }
+        }
+    }
+`;
 
 const client = new ApolloClient({
     ssrMode: typeof window === 'undefined',
@@ -33,7 +115,7 @@ const client = new ApolloClient({
     connectToDevTools: process.env.NODE_ENV !== 'production',
 });
 
-const fetchAllPostsPaginated = async () => {
+const fetchPaginatedPostsConnection = async (query) => {
     const allPosts = [];
     let after = null;
     let hasNextPage = true;
@@ -41,7 +123,7 @@ const fetchAllPostsPaginated = async () => {
 
     while (hasNextPage && page < MAX_PAGINATION_PAGES) {
         const { data } = await client.query({
-            query: GET_POSTS_QUERY,
+            query,
             variables: { first: POSTS_PAGE_SIZE, after },
         });
 
@@ -71,7 +153,15 @@ const fetchAllPostsPaginated = async () => {
     return allPosts;
 };
 
+const fetchAllPostsPaginated = async () => fetchPaginatedPostsConnection(GET_POSTS_QUERY);
+
 export const getPosts = async () => fetchAllPostsPaginated();
+
+export const getSearchIndexData = async () => fetchPaginatedPostsConnection(GET_SEARCH_INDEX_QUERY);
+
+export const getFeedPosts = async () => fetchPaginatedPostsConnection(GET_FEED_POSTS_QUERY);
+
+export const getSeriesPosts = async () => fetchPaginatedPostsConnection(GET_SERIES_POSTS_QUERY);
 
 export const getSitemapData = async () => {
     const [posts, metaResult] = await Promise.all([
@@ -173,11 +263,20 @@ export const getFeaturedPosts = async () => {
 };
 
 export const getComments = async (slug) => {
-    const { data } = await client.query({
-        query: GET_COMMENTS_QUERY,
-        variables: { slug },
-    });
-    return data.comments;
+    if (!slug || typeof slug !== 'string') {
+        return [];
+    }
+
+    try {
+        const result = await fetch(`/api/comments?slug=${encodeURIComponent(slug)}`);
+        if (!result || !result.ok) {
+            return [];
+        }
+        const data = await result.json();
+        return Array.isArray(data?.comments) ? data.comments : [];
+    } catch {
+        return [];
+    }
 };
 
 export const getRecentPosts = async () => {

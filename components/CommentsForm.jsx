@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { submitComment } from '../services';
+import * as ga from '../lib/analytics';
 
 const TURNSTILE_SCRIPT_ID = 'cloudflare-turnstile-script';
 const TURNSTILE_SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -217,6 +218,11 @@ function CommentsForm({ slug }) {
       );
 
       if (isSuccess) {
+        ga.event({
+          action: 'comment_submit',
+          category: 'engagement',
+          label: slug,
+        });
         setFormData((prevState) => ({
           ...prevState,
           name: storeData ? prevState.name : '',

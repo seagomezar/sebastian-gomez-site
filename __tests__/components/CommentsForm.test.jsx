@@ -3,9 +3,13 @@ import {
 } from '@testing-library/react';
 import CommentsForm from '../../components/CommentsForm';
 import { submitComment } from '../../services';
+import * as ga from '../../lib/analytics';
 
 jest.mock('../../services', () => ({
   submitComment: jest.fn(),
+}));
+jest.mock('../../lib/analytics', () => ({
+  event: jest.fn(),
 }));
 
 const ORIGINAL_ENV = process.env;
@@ -29,6 +33,7 @@ beforeEach(() => {
   };
   submitComment.mockReset();
   submitComment.mockResolvedValue({ ok: true, id: 'c1', createComment: { id: 'c1' } });
+  ga.event.mockReset();
   window.localStorage.clear();
   document.head.innerHTML = '';
   delete window.turnstile;
@@ -93,6 +98,11 @@ describe('CommentsForm', () => {
       slug: 'my-post',
       website: '',
     });
+    expect(ga.event).toHaveBeenCalledWith({
+      action: 'comment_submit',
+      category: 'engagement',
+      label: 'my-post',
+    });
 
     expect(screen.getByPlaceholderText('Name')).toHaveValue('');
     expect(screen.getByPlaceholderText('Email')).toHaveValue('');
@@ -132,6 +142,7 @@ describe('CommentsForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Post Comment' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Verification failed. Please try again.');
+    expect(ga.event).not.toHaveBeenCalled();
   });
 
   it('displays generic error message when submitComment throws', async () => {
@@ -142,6 +153,7 @@ describe('CommentsForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Post Comment' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to submit comment. Please try again.');
+    expect(ga.event).not.toHaveBeenCalled();
   });
 
   it('integrates Cloudflare Turnstile when site key is configured, requires token, and resets widget after submit', async () => {

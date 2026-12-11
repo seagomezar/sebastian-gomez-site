@@ -1,11 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
-import moment from 'moment';
 import Link from 'next/link';
 
 import { getSimilarPosts, getRecentPosts } from '../services';
+import { formatDate } from '../lib/formatDate';
 
-function PostWidget({ categories, slug, recentPosts, relatedPosts: initialRelatedPosts }) {
+function PostWidget({
+  categories,
+  slug,
+  recentPosts,
+  relatedPosts: initialRelatedPosts,
+  locale = 'es',
+}) {
   const initialPosts = slug ? initialRelatedPosts : recentPosts;
   const [relatedPosts, setRelatedPosts] = useState(
     Array.isArray(initialPosts) ? initialPosts : []
@@ -58,7 +64,7 @@ function PostWidget({ categories, slug, recentPosts, relatedPosts: initialRelate
           <div className="flex-grow ml-4">
             <p className="text-gray-600 font-xs">
               <time dateTime={post.createdAt}>
-                {moment(post.createdAt).format('MMM DD, YYYY')}
+                {formatDate(post.createdAt, locale)}
               </time>
             </p>
             <Link

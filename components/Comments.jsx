@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import moment from 'moment';
 
 import { getComments } from '../services';
+import { formatDate } from '../lib/formatDate';
 
-function Comments({ slug }) {
+function Comments({ slug, locale = 'es' }) {
   const [comments, setComments] = useState([]);
 
   useEffect(() => {
@@ -47,7 +47,7 @@ function Comments({ slug }) {
             >
               <p className="mb-4">
                 <span className="font-semibold">{comment.name}</span>{' '}
-                on {moment(comment.createdAt).format('MMM DD, YYYY')}
+                on {formatDate(comment.createdAt, locale)}
               </p>
               <p className="whitespace-pre-line break-words text-gray-600 w-full">
                 {comment.comment}
