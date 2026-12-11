@@ -1,13 +1,15 @@
-import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import PostLanguageToggle from '../../components/PostLanguageToggle';
 import { event } from '../../lib/analytics';
 
 jest.mock('../../lib/analytics', () => ({ event: jest.fn() }));
-jest.mock('next/link', () => ({ children, href, onClick, ...rest }) => (
-  <a href={href} onClick={onClick} {...rest}>{children}</a>
+jest.mock('next/link', () => ({ children, href, locale, onClick, ...rest }) => (
+  <a href={href} data-locale={locale} onClick={onClick} {...rest}>
+    {children}
+  </a>
 ));
 jest.mock('next/image', () => function MockImage({ src, alt }) {
+  // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt={alt} />;
 });
 
@@ -26,21 +28,23 @@ describe('PostLanguageToggle', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows the US flag linking to ?lang=en on a Spanish post', () => {
+  it('shows the US flag linking via native locale="en" (no ?lang=en) on a Spanish post', () => {
     render(<PostLanguageToggle slug="hola" locale="es" availableLocales={['en']} />);
 
     const link = screen.getByRole('link');
-    expect(link).toHaveAttribute('href', '/post/hola?lang=en');
+    expect(link).toHaveAttribute('href', '/post/hola');
+    expect(link).toHaveAttribute('data-locale', 'en');
     expect(screen.getByRole('img')).toHaveAttribute('src', '/en.png');
     expect(screen.getByAltText('View in English')).toBeInTheDocument();
   });
 
-  it('shows the Spanish flag linking back to the post on the English view', () => {
+  it('shows the Spanish flag linking back via native locale="es" on the English view', () => {
     // On the EN view, Hygraph reports the *other* locale (es) as available.
     render(<PostLanguageToggle slug="hola" locale="en" availableLocales={['es']} />);
 
     const link = screen.getByRole('link');
     expect(link).toHaveAttribute('href', '/post/hola');
+    expect(link).toHaveAttribute('data-locale', 'es');
     expect(screen.getByRole('img')).toHaveAttribute('src', '/es.jpg');
     expect(screen.getByAltText('Ver en Español')).toBeInTheDocument();
   });

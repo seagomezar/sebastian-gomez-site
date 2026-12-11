@@ -3,23 +3,38 @@ import Image from 'next/image';
 import moment from 'moment';
 import Link from 'next/link';
 
-import { grpahCMSImageLoader } from '../util';
 import { getSimilarPosts, getRecentPosts } from '../services';
 
-function PostWidget({ categories, slug }) {
-  const [relatedPosts, setRelatedPosts] = useState([]);
+function PostWidget({ categories, slug, recentPosts, relatedPosts: initialRelatedPosts }) {
+  const initialPosts = slug ? initialRelatedPosts : recentPosts;
+  const [relatedPosts, setRelatedPosts] = useState(
+    Array.isArray(initialPosts) ? initialPosts : []
+  );
 
   useEffect(() => {
+    if (Array.isArray(initialPosts)) {
+      setRelatedPosts(initialPosts);
+      return;
+    }
+
+    let isMounted = true;
     if (slug) {
       getSimilarPosts(categories, slug).then((result) => {
-        setRelatedPosts(result);
+        if (isMounted) {
+          setRelatedPosts(result || []);
+        }
       });
     } else {
       getRecentPosts().then((result) => {
-        setRelatedPosts(result);
+        if (isMounted) {
+          setRelatedPosts(result || []);
+        }
       });
     }
-  }, [slug]);
+    return () => {
+      isMounted = false;
+    };
+  }, [slug, initialPosts]);
 
   return (
     <div className="bg-white shadow-lg rounded-lg p-8 pb-12 mb-8">
@@ -27,27 +42,28 @@ function PostWidget({ categories, slug }) {
         {slug ? 'Related Posts' : 'Recent Posts'}
       </h3>
       {relatedPosts.map((post, index) => (
-        <div key={index} className="flex items-center w-full mb-4">
+        <div key={post.slug || index} className="flex items-center w-full mb-4">
           <div className="w-16 flex-none">
             {post.featuredImage?.url && (
               <Image
                 alt={post.title}
-                height="60"
-                width="60"
+                height={60}
+                width={60}
                 sizes="60px"
-                className="align-middle rounded-full"
+                className="align-middle rounded-full w-[60px] h-[60px] object-cover"
                 src={post.featuredImage.url}
               />
             )}
           </div>
           <div className="flex-grow ml-4">
             <p className="text-gray-600 font-xs">
-              {moment(post.createdAt).format('MMM DD, YYYY')}
+              <time dateTime={post.createdAt}>
+                {moment(post.createdAt).format('MMM DD, YYYY')}
+              </time>
             </p>
             <Link
               href={`/post/${post.slug}`}
               className="text-md"
-              key={index}
             >
               {post.title}
             </Link>

@@ -3,42 +3,26 @@ import Image from 'next/image';
 import moment from 'moment';
 import Link from 'next/link';
 
-import { grpahCMSImageLoader } from '../util';
-
 function PostCard({ post }) {
   return (
-    <div className="bg-white shadow-lg rounded-lg p-0 lg:p-8 pb-12 mb-8">
-      {/* <div className="relative shadow-md inline-block w-full h-60 lg:h-80 mb-6">
-      <Image
-        unoptimized
-        loader={grpahCMSImageLoader}
-        alt={post.title}
-        className="shadow-lg rounded-t-lg lg:rounded-lg"
-        layout="fill"
-        src={post.featuredImage.url}
-      />
-    </div> */}
-      {/* <div className="relative overflow-hidden shadow-md pb-80 mb-6">
-      <img src={post.featuredImage.url} alt="" className="object-top absolute h-80 w-full object-cover  shadow-lg rounded-t-lg lg:rounded-lg" />
-  </div> */}
-
-      <h1 className="transition duration-700 text-center mb-8 cursor-pointer hover:text-pink-600 text-3xl font-semibold">
+    <article className="bg-white shadow-lg rounded-lg p-4 lg:p-8 pb-12 mb-8">
+      <h2 className="transition duration-700 text-center mb-8 cursor-pointer hover:text-pink-600 text-3xl font-semibold">
         <Link href={`/post/${post.slug}`}>{post.title}</Link>
-      </h1>
+      </h2>
       <div className="block lg:flex text-center items-center justify-center mb-8 w-full">
-        <div className="flex items-center justify-center mb-4 lg:mb-0 w-full lg:w-auto mr-8 items-center">
+        <div className="flex items-center justify-center mb-4 lg:mb-0 w-full lg:w-auto mr-8">
           {post.author?.photo?.url && (
             <Image
-              alt={post.author.name}
-              height="30"
-              width="30"
-              className="align-middle rounded-full"
+              alt={post.author?.name || post.title}
+              height={30}
+              width={30}
+              className="align-middle rounded-full w-[30px] h-[30px] object-cover"
               sizes="30px"
               src={post.author.photo.url}
             />
           )}
           <p className="inline align-middle text-gray-700 ml-2 font-medium text-lg">
-            {post.author.name}
+            {post.author?.name}
           </p>
         </div>
         <div className="font-medium text-gray-700">
@@ -48,6 +32,7 @@ function PostCard({ post }) {
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
+            aria-hidden="true"
           >
             <path
               strokeLinecap="round"
@@ -56,12 +41,12 @@ function PostCard({ post }) {
               d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
             />
           </svg>
-          <span className="align-middle">
+          <time dateTime={post.createdAt} className="align-middle">
             {moment(post.createdAt).format('MMM DD, YYYY')}
-          </span>
+          </time>
         </div>
       </div>
-      <p className="text-center text-lg text-gray-700 font-normal px-4 lg:px-20 mb-8 text-justify">
+      <p className="text-lg text-gray-700 font-normal px-4 lg:px-20 mb-8 text-justify">
         {post.excerpt}
       </p>
       <div className="text-center">
@@ -71,7 +56,7 @@ function PostCard({ post }) {
           </span>
         </Link>
       </div>
-    </div>
+    </article>
   );
 }
 

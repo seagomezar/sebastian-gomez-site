@@ -1,5 +1,28 @@
-query GetPosts {
-  posts {
+query GetPosts($first: Int = 100, $after: String) {
+  postsConnection(first: $first, after: $after, orderBy: createdAt_DESC) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    edges {
+      node {
+        slug
+        createdAt
+        updatedAt
+        localizations(includeCurrent: false) {
+          locale
+        }
+      }
+    }
+  }
+}
+
+query GetSitemapMeta {
+  categories(first: 100) {
     slug
+  }
+  conferences(first: 100) {
+    slug
+    updatedAt
   }
 }

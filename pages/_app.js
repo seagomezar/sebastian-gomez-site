@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import 'prismjs/themes/prism-tomorrow.css';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
@@ -9,61 +9,62 @@ import Layout from '../components/Layout';
 import SEO from '../next-seo.config';
 import * as ga from '../lib/analytics';
 
+// Sanitize DefaultSeo without modifying next-seo.config.js:
+// - Remove hardcoded openGraph.url ('/') so inner pages do not inherit root og:url.
+// - Fix Twitter handle/site to @sebasgojs.
+const defaultOpenGraph = { ...(SEO.openGraph || {}) };
+delete defaultOpenGraph.url;
+
+const defaultSeoConfig = {
+  ...SEO,
+  openGraph: defaultOpenGraph,
+  twitter: {
+    ...(SEO.twitter || {}),
+    handle: '@sebasgojs',
+    site: '@sebasgojs',
+  },
+};
+
 function MyApp({ Component, pageProps }) {
   const router = useRouter();
+  const gaInitializedRef = useRef(false);
 
+  // Queue gtag('js') and gtag('config', ..., { send_page_view: true }) once on mount.
+  // Because lib/analytics.js pushes into window.dataLayer directly, this never drops
+  // even if gtag/js has not finished downloading yet.
   useEffect(() => {
-    // Initialize analytics when the app loads
-    ga.initGA();
+    if (!gaInitializedRef.current) {
+      ga.initGA();
+      gaInitializedRef.current = true;
+    }
+  }, []);
 
+  // Track SPA route changes only once per navigation (no router.asPath dependency).
+  useEffect(() => {
     const handleRouteChange = (url) => {
       ga.pageview(url);
     };
 
-    // Track initial page view
-    ga.pageview(router.asPath);
-
-    // Listen for route changes
     router.events.on('routeChangeComplete', handleRouteChange);
 
     return () => {
       router.events.off('routeChangeComplete', handleRouteChange);
     };
-  }, [router.events, router.asPath]);
+  }, [router.events]);
 
   return (
     <Layout>
-      <DefaultSeo {...SEO} />
+      <DefaultSeo {...defaultSeoConfig} />
       <Head>
         <meta charSet="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       </Head>
       {ga.isAnalyticsEnabled && (
-        <>
-          <Script
-            strategy="afterInteractive"
-            src={`https://www.googletagmanager.com/gtag/js?id=${ga.GA_MEASUREMENT_ID}`}
-          />
-          <Script
-            id="google-analytics"
-            strategy="afterInteractive"
-            dangerouslySetInnerHTML={{
-              __html: `
-                window.dataLayer = window.dataLayer || [];
-                function gtag(){dataLayer.push(arguments);}
-
-                // Set privacy-compliant consent defaults before gtag.js loads;
-                // gtag('js')/gtag('config') is handled by ga.initGA(). Consent is
-                // granted later via CookieConsent.
-                gtag('consent', 'default', {
-                  analytics_storage: 'denied',
-                  ad_storage: 'denied',
-                  wait_for_update: 500
-                });
-              `,
-            }}
-          />
-        </>
+        <Script
+          id="google-analytics-gtag"
+          strategy="afterInteractive"
+          src={`https://www.googletagmanager.com/gtag/js?id=${ga.GA_MEASUREMENT_ID}`}
+        />
       )}
       <Component {...pageProps} />
     </Layout>

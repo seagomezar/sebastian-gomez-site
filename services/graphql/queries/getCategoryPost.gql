@@ -3,7 +3,7 @@ query GetCategoryPost($slug: String!) {
     name
     slug
   }
-  postsConnection(where: { categories_some: { slug: $slug } }) {
+  postsConnection(where: { categories_some: { slug: $slug } }, orderBy: createdAt_DESC, first: 100) {
     edges {
       cursor
       node {

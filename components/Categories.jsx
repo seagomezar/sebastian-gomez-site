@@ -3,15 +3,27 @@ import Link from 'next/link';
 
 import { getCategories } from '../services';
 
-function Categories({ activeCategory = null }) {
-  const [categories, setCategories] = useState([]);
+function Categories({ activeCategory = null, categories: initialCategories }) {
+  const [categories, setCategories] = useState(
+    Array.isArray(initialCategories) ? initialCategories : []
+  );
   const activeSlug = activeCategory;
 
   useEffect(() => {
+    if (Array.isArray(initialCategories)) {
+      setCategories(initialCategories);
+      return;
+    }
+    let isMounted = true;
     getCategories().then((newCategories) => {
-      setCategories(newCategories || []);
+      if (isMounted) {
+        setCategories(newCategories || []);
+      }
     });
-  }, []);
+    return () => {
+      isMounted = false;
+    };
+  }, [initialCategories]);
 
   return (
     <div className="bg-white shadow-lg rounded-lg p-8 pb-12 mb-8">

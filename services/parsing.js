@@ -36,11 +36,11 @@ const HeadingTwo = memo(({ index, modifiedText }) => (
 ));
 
 const HeadingThree = memo(({ index, modifiedText }) => (
-  <h2 key={`h3-${index}`} className="text-xl font-semibold mb-4 mt-8 text-gray-800">
+  <h3 key={`h3-${index}`} className="text-xl font-semibold mb-4 mt-8 text-gray-800">
     {modifiedText && modifiedText.map((item, i) => (
       <React.Fragment key={`h3-${i}-2`}>{item}</React.Fragment>
     ))}
-  </h2>
+  </h3>
 ));
 
 const Paragraph = memo(({ index, modifiedText }) => (
@@ -316,6 +316,56 @@ const RichTextTable = memo(({ obj }) => (
   </div>
 ));
 
+const BlockQuote = memo(({ index, modifiedText, obj }) => {
+  const hasNestedBlocks =
+    Array.isArray(obj?.children) &&
+    obj.children.some(
+      (child) => child && Array.isArray(child.children) && child.type !== 'link'
+    );
+
+  let content = null;
+  if (hasNestedBlocks) {
+    content = obj.children.map((child, i) => {
+      if (child.type === 'paragraph') {
+        return (
+          <p key={`bq-p-${i}`} className="mb-2 last:mb-0">
+            {renderTableInlineChildren(child.children || [])}
+          </p>
+        );
+      }
+      if (Array.isArray(child.children)) {
+        return (
+          <React.Fragment key={`bq-c-${i}`}>
+            {renderTableInlineChildren(child.children)}
+          </React.Fragment>
+        );
+      }
+      return (
+        <React.Fragment key={`bq-t-${i}`}>
+          {getModifiedText(i, child.text, child)}
+        </React.Fragment>
+      );
+    });
+  } else if (Array.isArray(modifiedText)) {
+    content = modifiedText.map((item, i) => (
+      <React.Fragment key={`bq-${i}-1`}>{item}</React.Fragment>
+    ));
+  } else if (modifiedText) {
+    content = modifiedText;
+  } else if (Array.isArray(obj?.children)) {
+    content = renderTableInlineChildren(obj.children);
+  }
+
+  return (
+    <blockquote
+      key={`blockquote-${index}`}
+      className="my-6 border-l-4 border-pink-600 bg-gray-50 pl-4 pr-4 py-3 italic text-gray-700 rounded-r-lg"
+    >
+      {content}
+    </blockquote>
+  );
+});
+
 const getContentFragment = (index, text, obj, type) => {
   const modifiedText = getModifiedText(index, text, obj);
   switch (type) {
@@ -354,6 +404,8 @@ const getContentFragment = (index, text, obj, type) => {
       return <Iframe key={index} obj={obj} />;
     case 'table':
       return <RichTextTable key={index} obj={obj} />;
+    case 'block-quote':
+      return <BlockQuote key={index} index={index} modifiedText={modifiedText} obj={obj} />;
     case 'table_head':
     case 'table_body':
     case 'table_foot':

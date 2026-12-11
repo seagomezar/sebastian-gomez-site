@@ -16,10 +16,10 @@ function SiteWidget({ site }) {
           <Image
             loader={grpahCMSImageLoader}
             alt={site.name}
-            height="160"
-            width="160"
-            unoptimized
-            className="align-middle rounded-full"
+            height={160}
+            width={160}
+            sizes="160px"
+            className="align-middle rounded-full w-[160px] h-[160px] object-cover"
             src={site.image.url}
           />
         </div>
@@ -32,6 +32,7 @@ function SiteWidget({ site }) {
           href="https://twitter.com/sebasgojs"
           target="_blank"
           rel="noreferrer"
+          aria-label="X (Twitter) de Sebastian Gomez"
           className="text-3xl text-gray-700 hover:text-black transition duration-300 transform hover:scale-110"
         >
           <FaXTwitter />
@@ -40,6 +41,7 @@ function SiteWidget({ site }) {
           href="https://www.linkedin.com/in/sebastian-gomez-frontend/"
           target="_blank"
           rel="noreferrer"
+          aria-label="LinkedIn de Sebastian Gomez"
           className="text-3xl text-gray-700 hover:text-blue-600 transition duration-300 transform hover:scale-110"
         >
           <FaLinkedin />

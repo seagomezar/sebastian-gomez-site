@@ -1,6 +1,9 @@
 import { ApolloClient, InMemoryCache, HttpLink } from '@apollo/client';
 
-import { GetPosts as GET_POSTS_QUERY } from './graphql/queries/getPosts.gql';
+import {
+    GetPosts as GET_POSTS_QUERY,
+    GetSitemapMeta as GET_SITEMAP_META_QUERY,
+} from './graphql/queries/getPosts.gql';
 import { GetPostsPerPage as GET_POSTS_PER_PAGE_QUERY } from './graphql/queries/getPostsPerPage.gql';
 import { GetCategories as GET_CATEGORIES_QUERY } from './graphql/queries/getCategories.gql';
 import { GetPostDetails as GET_POST_DETAILS_QUERY } from './graphql/queries/getPostDetails.gql';
@@ -13,6 +16,9 @@ import { GetSite as GET_SITE_QUERY } from './graphql/queries/getSite.gql';
 import { GetRecentPosts as GET_RECENT_POSTS_QUERY } from './graphql/queries/getRecentPosts.gql';
 import { GetConference as GET_CONFERENCE_QUERY } from './graphql/queries/getConference.gql';
 
+const POSTS_PAGE_SIZE = 100;
+const MAX_PAGINATION_PAGES = 50;
+
 const client = new ApolloClient({
     ssrMode: typeof window === 'undefined',
     link: new HttpLink({
@@ -24,17 +30,64 @@ const client = new ApolloClient({
             fetchPolicy: 'no-cache',
         },
     },
-    connectToDevTools: true
+    connectToDevTools: process.env.NODE_ENV !== 'production',
 });
 
-export const getPosts = async () => {
+const fetchAllPostsPaginated = async () => {
+    const allPosts = [];
+    let after = null;
+    let hasNextPage = true;
+    let page = 0;
 
-    const { data } = await client.query({ query: GET_POSTS_QUERY });
-    return data.posts;
+    while (hasNextPage && page < MAX_PAGINATION_PAGES) {
+        const { data } = await client.query({
+            query: GET_POSTS_QUERY,
+            variables: { first: POSTS_PAGE_SIZE, after },
+        });
+
+        const connection = data?.postsConnection;
+        if (!connection) {
+            if (Array.isArray(data?.posts)) {
+                return data.posts;
+            }
+            break;
+        }
+
+        const edges = connection.edges || [];
+        for (const edge of edges) {
+            if (edge?.node) {
+                allPosts.push(edge.node);
+            }
+        }
+
+        const nextCursor = connection.pageInfo?.endCursor || null;
+        hasNextPage = Boolean(
+            connection.pageInfo?.hasNextPage && nextCursor && nextCursor !== after
+        );
+        after = nextCursor;
+        page += 1;
+    }
+
+    return allPosts;
+};
+
+export const getPosts = async () => fetchAllPostsPaginated();
+
+export const getSitemapData = async () => {
+    const [posts, metaResult] = await Promise.all([
+        fetchAllPostsPaginated(),
+        client.query({ query: GET_SITEMAP_META_QUERY }),
+    ]);
+
+    return {
+        posts,
+        categories: metaResult?.data?.categories || [],
+        conferences: metaResult?.data?.conferences || [],
+    };
 };
 
 export const getPostsPerPage = async (pageNumber) => {
-    const first = parseInt(process.env.POSTS_PER_PAGE);
+    const first = parseInt(process.env.POSTS_PER_PAGE, 10) || 4;
     const skip = (pageNumber - 1) * first;
 
     const { data } = await client.query({
@@ -151,7 +204,19 @@ export const submitComment = async (obj) => {
         body: JSON.stringify(obj),
     });
 
-    return result.json();
+    let data = {};
+    try {
+        data = await result.json();
+    } catch {
+        data = {};
+    }
+
+    return {
+        ...data,
+        ok: Boolean(result.ok),
+        status: result.status,
+        ...(!result.ok && !data?.error ? { error: 'Failed to submit comment' } : {}),
+    };
 };
 
 export const getConferenceDetails = async (slug) => {

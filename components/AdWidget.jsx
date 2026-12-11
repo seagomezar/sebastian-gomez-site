@@ -1,76 +1,113 @@
-import React, { useEffect, useState } from 'react';
-import Script from 'next/script';
-import { isAdSenseEnabled } from '../lib/ads';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/router';
+import {
+  isAdSenseEnabled,
+  isAdSenseRouteAllowed,
+  loadAdSenseScript,
+} from '../lib/ads';
 
-const ADSENSE_CLIENT_ID = process.env.NEXT_PUBLIC_ADSENSE_PUBLISHER_ID;
-const ADSENSE_AD_SLOT_ID = process.env.NEXT_PUBLIC_ADSENSE_AD_SLOT_ID;
-// Require BOTH the client and slot IDs: without a slot the ad can't render, so
-// loading the heavy AdSense script would be wasted. Gating the script on the same
-// condition as rendering keeps it truly on-demand.
-const adsEnabled = isAdSenseEnabled({
-  nodeEnv: process.env.NODE_ENV,
-  clientId: ADSENSE_CLIENT_ID,
-  slotId: ADSENSE_AD_SLOT_ID,
-});
+const FALLBACK_TIMEOUT_MS = 3000;
 
 function AdWidget() {
+  const router = useRouter();
   const [showFallback, setShowFallback] = useState(false);
+  const hasPushedRef = useRef(false);
+  const insRef = useRef(null);
+
+  const clientId = process.env.NEXT_PUBLIC_ADSENSE_PUBLISHER_ID;
+  const slotId = process.env.NEXT_PUBLIC_ADSENSE_AD_SLOT_ID;
+  const routeAllowed = isAdSenseRouteAllowed(router?.pathname)
+    && isAdSenseRouteAllowed(router?.asPath);
+
+  // Require production + valid client & slot IDs + allowed route (never /conferences/[slug]).
+  const adsEnabled = routeAllowed && isAdSenseEnabled({
+    nodeEnv: process.env.NODE_ENV,
+    clientId,
+    slotId,
+    pathname: router?.pathname || router?.asPath,
+  });
 
   useEffect(() => {
-    // Check if AdSense script is loaded
-    const checkAdSenseScript = () => {
-      if (typeof window !== 'undefined') {
-        if (!adsEnabled) {
-          setShowFallback(true);
-          return;
-        }
+    if (!routeAllowed) {
+      return undefined;
+    }
 
-        // Check if adsbygoogle script is loaded
-        if (window.adsbygoogle) {
-          // Push the AdSense ad slot to the display queue
-          try {
-            window.adsbygoogle.push({});
-          } catch {
-            setShowFallback(true);
-          }
-        } else {
-          // Wait a bit for script to load, then show fallback if not available
-          setTimeout(() => {
-            if (!window.adsbygoogle) {
-              setShowFallback(true);
-            } else {
-              try {
-                window.adsbygoogle.push({});
-              } catch {
-                setShowFallback(true);
-              }
-            }
-          }, 2000);
+    if (!adsEnabled) {
+      setShowFallback(true);
+      return undefined;
+    }
+
+    let cancelled = false;
+    let fallbackTimer;
+
+    const pushAdSlot = () => {
+      if (cancelled || hasPushedRef.current) {
+        return;
+      }
+      try {
+        window.adsbygoogle = window.adsbygoogle || [];
+        window.adsbygoogle.push({});
+        hasPushedRef.current = true;
+      } catch {
+        if (!cancelled) {
+          setShowFallback(true);
         }
       }
     };
 
-    checkAdSenseScript();
-  }, []);
+    const script = loadAdSenseScript(clientId);
+
+    const handleScriptError = () => {
+      if (!cancelled) {
+        setShowFallback(true);
+      }
+    };
+
+    if (window.adsbygoogle && window.adsbygoogle.loaded) {
+      pushAdSlot();
+    } else if (script) {
+      pushAdSlot();
+      script.addEventListener('error', handleScriptError);
+      fallbackTimer = setTimeout(() => {
+        if (cancelled) {
+          return;
+        }
+        const adStatus = insRef.current?.getAttribute('data-ad-status');
+        if (!window.adsbygoogle?.loaded && adStatus !== 'filled') {
+          setShowFallback(true);
+        }
+      }, FALLBACK_TIMEOUT_MS);
+    } else {
+      setShowFallback(true);
+    }
+
+    return () => {
+      cancelled = true;
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+      }
+      if (script) {
+        script.removeEventListener('error', handleScriptError);
+      }
+    };
+  }, [adsEnabled, clientId, routeAllowed]);
+
+  if (!routeAllowed) {
+    return null;
+  }
 
   return (
     <div className="mb-8">
-      {/* Load AdSense only when an ad is actually rendered; next/script dedupes by id
-          across multiple AdWidgets. Pages without ads never load the ad stack. */}
-      {adsEnabled && (
-        <Script
-          id="google-ads"
-          strategy="lazyOnload"
-          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT_ID}`}
-          crossOrigin="anonymous"
-        />
-      )}
       <h3 className="text-xl mb-3 font-semibold border-b pb-3">
         Advertisements
       </h3>
-      <div>
+      {/* Explicit min-h-[250px] wrapper reserves slot space to prevent CLS on ad fill or fallback. */}
+      <div
+        className="min-h-[250px] w-full flex items-center justify-center overflow-hidden"
+        data-testid="ad-slot-container"
+      >
         {showFallback ? (
-          <div className="bg-gray-100 border border-gray-300 rounded-lg p-6 text-center text-gray-600">
+          <div className="w-full min-h-[250px] flex flex-col items-center justify-center bg-gray-100 border border-gray-300 rounded-lg p-6 text-center text-gray-600">
             <p className="text-sm">
               Advertisement space
             </p>
@@ -82,10 +119,11 @@ function AdWidget() {
           </div>
         ) : (
           <ins
-            className="adsbygoogle"
-            style={{ display: 'block' }}
-            data-ad-client={process.env.NEXT_PUBLIC_ADSENSE_PUBLISHER_ID}
-            data-ad-slot={process.env.NEXT_PUBLIC_ADSENSE_AD_SLOT_ID}
+            ref={insRef}
+            className="adsbygoogle w-full"
+            style={{ display: 'block', minHeight: '250px' }}
+            data-ad-client={clientId}
+            data-ad-slot={slotId}
             data-ad-format="auto"
             data-full-width-responsive="true"
           />

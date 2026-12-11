@@ -30,19 +30,37 @@ describe('Post language toggle', () => {
     };
   });
 
-  it('shows the flag on a post with English and switches to ?lang=en', () => {
+  it('shows the flag on a post with English and switches to /en/post/[slug]', () => {
     findPosts().then(({ withEn }) => {
       expect(withEn, 'a post with an English version exists').to.not.be.undefined;
 
       cy.visit(`/post/${withEn.slug}`);
       cy.get('h1', { timeout: 15000 }).should('exist');
+      cy.get('html').should('have.attr', 'lang', 'es');
 
-      // The target-language (US) flag links to the English version.
+      // The target-language (US) flag links to the native /en/post/[slug] route.
       cy.get('a[aria-label="View in English"]').should('be.visible').click();
 
-      cy.url().should('include', `/post/${withEn.slug}?lang=en`);
+      cy.location('pathname').should('equal', `/en/post/${withEn.slug}`);
+      cy.location('search').should('equal', '');
+      cy.get('html').should('have.attr', 'lang', 'en');
       // Back-toggle (Spanish flag) is now present on the English view.
-      cy.get('a[aria-label="Ver en Español"]').should('be.visible');
+      cy.get('a[aria-label="Ver en Español"]').should('be.visible').click();
+      cy.location('pathname').should('equal', `/post/${withEn.slug}`);
+    });
+  });
+
+  it('301-redirects legacy ?lang=en URLs to /en/post/[slug]', () => {
+    findPosts().then(({ withEn }) => {
+      expect(withEn, 'a post with an English version exists').to.not.be.undefined;
+
+      cy.request({
+        url: `/post/${withEn.slug}?lang=en`,
+        followRedirect: false,
+      }).then((response) => {
+        expect(response.status).to.eq(301);
+        expect(response.headers.location).to.include(`/en/post/${withEn.slug}`);
+      });
     });
   });
 

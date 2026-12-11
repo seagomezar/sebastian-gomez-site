@@ -246,4 +246,59 @@ describe('getContentFragment', () => {
     );
     expect(screen.getByText('#proofreader-api').tagName).toBe('CODE');
   });
+
+  it('renders heading-three as a semantic <h3> element (not <h2>)', () => {
+    const result = getContentFragment(
+      0,
+      ['Subsección Técnica'],
+      { type: 'heading-three', children: [{ text: 'Subsección Técnica' }] },
+      'heading-three'
+    );
+    render(result);
+    const heading = screen.getByRole('heading', { level: 3, name: 'Subsección Técnica' });
+    expect(heading).toBeInTheDocument();
+    expect(heading.tagName).toBe('H3');
+  });
+
+  it('renders block-quote as a semantic <blockquote> element with inline children', () => {
+    const quoteObj = {
+      type: 'block-quote',
+      children: [
+        { text: 'La simplicidad es la máxima ' },
+        { bold: true, text: 'sofisticación' },
+      ],
+    };
+    const renderedChildren = quoteObj.children.map((item, i) =>
+      getContentFragment(i, item.text, item, item.type)
+    );
+    const result = getContentFragment(0, renderedChildren, quoteObj, 'block-quote');
+    const { container } = render(result);
+
+    const blockquote = container.querySelector('blockquote');
+    expect(blockquote).toBeInTheDocument();
+    expect(blockquote).toHaveTextContent('La simplicidad es la máxima sofisticación');
+    expect(screen.getByText('sofisticación').tagName).toBe('STRONG');
+  });
+
+  it('renders block-quote with nested paragraph children cleanly', () => {
+    const quoteObj = {
+      type: 'block-quote',
+      children: [
+        {
+          type: 'paragraph',
+          children: [
+            { text: 'Nota importante sobre ' },
+            { code: true, text: 'ISR' },
+          ],
+        },
+      ],
+    };
+    const result = getContentFragment(0, [], quoteObj, 'block-quote');
+    const { container } = render(result);
+
+    const blockquote = container.querySelector('blockquote');
+    expect(blockquote).toBeInTheDocument();
+    expect(blockquote).toHaveTextContent('Nota importante sobre ISR');
+    expect(screen.getByText('ISR').tagName).toBe('CODE');
+  });
 });

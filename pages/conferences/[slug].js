@@ -46,11 +46,23 @@ function ConferenceLanding({ conference, relatedPosts }) {
   const themeTextColor = getReadableTextColor(themeColor); // contrast-safe label color
   const themeBorderColor = getVisibleColorOnWhite(themeColor); // stays visible on white card
 
+  const canonicalUrl = `https://www.sebastian-gomez.com/conferences/${conference.slug}`;
+  const seoTitle = `${conference.talkTitle} - Materiales de Conferencia`;
+  const seoDescription = `Materiales y lecturas recomendadas para la conferencia ${conference.name}`;
+
   return (
     <div className="container mx-auto md:px-10 mb-8 px-4">
       <NextSeo
-        title={`${conference.talkTitle} - Materiales de Conferencia`}
-        description={`Materiales y lecturas recomendadas para la conferencia ${conference.name}`}
+        title={seoTitle}
+        description={seoDescription}
+        canonical={canonicalUrl}
+        openGraph={{
+          title: seoTitle,
+          description: seoDescription,
+          url: canonicalUrl,
+          type: 'website',
+          locale: 'es_ES',
+        }}
       />
       <ConferenceHero>
         <div className="p-8 pb-12 text-center text-white" style={{ borderTop: `8px solid ${themeBorderColor}` }}>
@@ -110,18 +122,27 @@ function ConferenceLanding({ conference, relatedPosts }) {
 
 export default ConferenceLanding;
 
-export async function getServerSideProps({ params }) {
+export async function getStaticPaths() {
+  return {
+    paths: [],
+    fallback: 'blocking',
+  };
+}
+
+export async function getStaticProps({ params }) {
   const conference = await getConferenceDetails(params.slug);
-  
-  let relatedPosts = [];
-  if (conference && conference.categories && conference.categories.length > 0) {
-    relatedPosts = await getCategoryPost(conference.categories[0].slug);
-  }
 
   if (!conference) {
     return {
       notFound: true,
+      revalidate: 3600,
     };
+  }
+
+  let relatedPosts = [];
+  if (conference.categories && conference.categories.length > 0) {
+    const categoryPosts = (await getCategoryPost(conference.categories[0].slug)) || [];
+    relatedPosts = categoryPosts.slice(0, 3);
   }
 
   return {
@@ -129,5 +150,6 @@ export async function getServerSideProps({ params }) {
       conference,
       relatedPosts,
     },
+    revalidate: 86400,
   };
 }

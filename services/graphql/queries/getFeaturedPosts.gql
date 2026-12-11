@@ -1,5 +1,5 @@
 query GetFeaturedPosts {
-  posts(where: {featuredPost: true}) {
+  posts(where: {featuredPost: true}, orderBy: createdAt_DESC, first: 12) {
     author {
       name
       photo {

@@ -12,8 +12,7 @@ function FeaturedPostCard({ post }) {
           alt={post.title}
           fill
           className="rounded-lg object-cover shadow-md"
-          sizes="(max-width: 768px) 100vw, 50vw"
-          priority
+          sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
         />
       )}
       <div className="absolute rounded-lg bg-center bg-gradient-to-b opacity-50 from-gray-400 via-gray-700 to-black w-full h-72" />
@@ -28,10 +27,10 @@ function FeaturedPostCard({ post }) {
           {post.author?.photo?.url && (
             <Image
               alt={post.author.name}
-              height="30"
-              width="30"
+              height={30}
+              width={30}
               sizes="30px"
-              className="align-middle drop-shadow-lg rounded-full"
+              className="align-middle drop-shadow-lg rounded-full w-[30px] h-[30px] object-cover"
               src={post.author.photo.url}
             />
           )}

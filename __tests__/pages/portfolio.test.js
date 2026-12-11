@@ -15,8 +15,13 @@ import {
   getPortfolioPageData,
   PROJECTS_PER_PAGE,
 } from '../../services/portfolio';
-import { getServerSideProps as getPaginatedProps } from '../../pages/portafolio/page/[pageNumber]';
-import { getServerSideProps as getIndexProps } from '../../pages/portafolio/index';
+import PortfolioPaginatedPage, {
+  getStaticProps as getPaginatedProps,
+  getStaticPaths as getPaginatedPaths,
+} from '../../pages/portafolio/page/[pageNumber]';
+import PortfolioIndex, {
+  getStaticProps as getIndexProps,
+} from '../../pages/portafolio/index';
 import PortfolioPageView from '../../components/portfolio/PortfolioPageView';
 
 describe('Portfolio Service (services/portfolio.js)', () => {
@@ -69,40 +74,97 @@ describe('Portfolio Service (services/portfolio.js)', () => {
   });
 });
 
-describe('Portfolio Routes getServerSideProps', () => {
+describe('Portfolio Routes ISR (getStaticProps & getStaticPaths)', () => {
   beforeEach(() => {
     getSite.mockReset();
-    getSite.mockResolvedValue({ name: 'Sebastian Gomez', description: 'Bio' });
+    getSite.mockResolvedValue({
+      name: 'Sebastian Gomez',
+      description: 'Bio',
+      about: { raw: { children: [{ text: 'unused' }] } },
+    });
   });
 
-  it('returns Page 1 props on /portafolio', async () => {
+  it('returns blocking fallback with empty initial paths on paginated route', async () => {
+    expect(await getPaginatedPaths()).toEqual({
+      paths: [],
+      fallback: 'blocking',
+    });
+  });
+
+  it('returns Page 1 props with 24h revalidate and compact payload (no allProjects duplication) on /portafolio', async () => {
     const result = await getIndexProps({ locale: 'es' });
+    expect(result.revalidate).toBe(86400);
     expect(result.props.currentPage).toBe(1);
     expect(result.props.totalPages).toBe(6);
     expect(result.props.projects).toHaveLength(4);
+    expect(result.props.allProjects).toBeUndefined();
+    expect(result.props.site).toEqual({
+      name: 'Sebastian Gomez',
+      description: 'Bio',
+    });
   });
 
-  it('returns notFound for non-numeric or out-of-range /portafolio/page/[pageNumber]', async () => {
+  it('returns cached notFound for non-numeric or out-of-range /portafolio/page/[pageNumber]', async () => {
     expect(
       await getPaginatedProps({ params: { pageNumber: 'abc' } })
-    ).toEqual({ notFound: true });
+    ).toEqual({ notFound: true, revalidate: 3600 });
     expect(
       await getPaginatedProps({ params: { pageNumber: '0' } })
-    ).toEqual({ notFound: true });
+    ).toEqual({ notFound: true, revalidate: 3600 });
     expect(
       await getPaginatedProps({ params: { pageNumber: '7' } })
-    ).toEqual({ notFound: true });
+    ).toEqual({ notFound: true, revalidate: 3600 });
     expect(
       await getPaginatedProps({ params: { pageNumber: '99' } })
-    ).toEqual({ notFound: true });
+    ).toEqual({ notFound: true, revalidate: 3600 });
   });
 
-  it('returns valid props for /portafolio/page/2', async () => {
+  it('returns valid props with 24h revalidate for /portafolio/page/2', async () => {
     const result = await getPaginatedProps({ params: { pageNumber: '2' } });
     expect(result.notFound).toBeUndefined();
+    expect(result.revalidate).toBe(86400);
     expect(result.props.currentPage).toBe(2);
     expect(result.props.projects).toHaveLength(4);
     expect(result.props.projects[0].rank).toBe(5);
+    expect(result.props.allProjects).toBeUndefined();
+  });
+
+  it('renders a single h1 and supports full category filtering on PortfolioIndex without serialized allProjects', () => {
+    const pageData = getPortfolioPageData(1);
+    const { container } = render(
+      <PortfolioIndex
+        projects={pageData.projects}
+        categories={pageData.categories}
+        currentPage={1}
+        totalPages={pageData.totalPages}
+        site={{ name: 'Sebastian Gomez', description: 'GDE' }}
+      />
+    );
+
+    const h1s = container.querySelectorAll('h1');
+    expect(h1s).toHaveLength(1);
+    expect(h1s[0]).toHaveTextContent('Portafolio de Proyectos');
+
+    const aiCategoryBtns = screen.getAllByText('AI & Machine Learning');
+    fireEvent.click(aiCategoryBtns[0]);
+    expect(screen.getByText(/liteRT-LM/i)).toBeInTheDocument();
+  });
+
+  it('renders a single h1 on PortfolioPaginatedPage', () => {
+    const pageData = getPortfolioPageData(2);
+    const { container } = render(
+      <PortfolioPaginatedPage
+        projects={pageData.projects}
+        categories={pageData.categories}
+        currentPage={2}
+        totalPages={pageData.totalPages}
+        site={{ name: 'Sebastian Gomez', description: 'GDE' }}
+      />
+    );
+
+    const h1s = container.querySelectorAll('h1');
+    expect(h1s).toHaveLength(1);
+    expect(h1s[0]).toHaveTextContent('Portafolio de Proyectos — Página 2');
   });
 });
 

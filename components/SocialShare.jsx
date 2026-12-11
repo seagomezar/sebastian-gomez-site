@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   FacebookShareButton,
   FacebookIcon,
@@ -14,27 +13,32 @@ import {
   TwitterIcon,
 } from 'next-share';
 
-const HOST = 'https://sebastian-gomez.com/post/';
+const SITE_URL = 'https://www.sebastian-gomez.com';
 
-export default function SocialShare({ url }) {
+export default function SocialShare({ url, locale = 'es', media = '', title }) {
+  const shareUrl =
+    locale === 'en'
+      ? `${SITE_URL}/en/post/${url}`
+      : `${SITE_URL}/post/${url}`;
+
   return (
-    <div>
-      <TwitterShareButton url={HOST + url}>
+    <div className="flex flex-wrap items-center gap-2 my-4">
+      <TwitterShareButton url={shareUrl} title={title}>
         <TwitterIcon size={32} round />
       </TwitterShareButton>
-      <FacebookShareButton url={HOST + url}>
+      <FacebookShareButton url={shareUrl}>
         <FacebookIcon size={32} round />
       </FacebookShareButton>
-      <PinterestShareButton url={HOST + url}>
+      <PinterestShareButton url={shareUrl} media={media}>
         <PinterestIcon size={32} round />
       </PinterestShareButton>
-      <RedditShareButton url={HOST + url}>
+      <RedditShareButton url={shareUrl} title={title}>
         <RedditIcon size={32} round />
       </RedditShareButton>
-      <WhatsappShareButton url={HOST + url}>
+      <WhatsappShareButton url={shareUrl} title={title}>
         <WhatsappIcon size={32} round />
       </WhatsappShareButton>
-      <LinkedinShareButton url={HOST + url}>
+      <LinkedinShareButton url={shareUrl}>
         <LinkedinIcon size={32} round />
       </LinkedinShareButton>
     </div>

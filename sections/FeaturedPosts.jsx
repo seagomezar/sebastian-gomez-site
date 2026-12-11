@@ -24,25 +24,45 @@ const responsive = {
   },
 };
 
-function FeaturedPosts() {
-  const [featuredPosts, setFeaturedPosts] = useState([]);
-  const [dataLoaded, setDataLoaded] = useState(false);
+function FeaturedPosts({ featuredPosts: initialFeaturedPosts }) {
+  const hasInitial = Array.isArray(initialFeaturedPosts);
+  const [featuredPosts, setFeaturedPosts] = useState(
+    hasInitial ? initialFeaturedPosts : []
+  );
+  const [dataLoaded, setDataLoaded] = useState(hasInitial);
 
   useEffect(() => {
-    getFeaturedPosts().then((result) => {
-      setFeaturedPosts(result);
+    if (Array.isArray(initialFeaturedPosts)) {
+      setFeaturedPosts(initialFeaturedPosts);
       setDataLoaded(true);
+      return;
+    }
+    let isMounted = true;
+    getFeaturedPosts().then((result) => {
+      if (isMounted) {
+        setFeaturedPosts(result || []);
+        setDataLoaded(true);
+      }
     });
-  }, []);
+    return () => {
+      isMounted = false;
+    };
+  }, [initialFeaturedPosts]);
 
   const CustomLeftArrow = ({ onClick }) => (
-    <div onClick={onClick} className="absolute arrow-btn left-0 text-center py-3 cursor-pointer bg-pink-600 rounded-full">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Post destacado anterior"
+      className="absolute arrow-btn left-0 text-center py-3 cursor-pointer bg-pink-600 rounded-full"
+    >
       <svg
         xmlns="http://www.w3.org/2000/svg"
         className="h-6 text-white w-full"
         fill="none"
         viewBox="0 0 24 24"
         stroke="currentColor"
+        aria-hidden="true"
       >
         <path
           strokeLinecap="round"
@@ -51,17 +71,23 @@ function FeaturedPosts() {
           d="M10 19l-7-7m0 0l7-7m-7 7h18"
         />
       </svg>
-    </div>
+    </button>
   );
 
   const CustomRightArrow = ({ onClick }) => (
-    <div onClick={onClick} className="absolute arrow-btn right-0 text-center py-3 cursor-pointer bg-pink-600 rounded-full">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Siguiente post destacado"
+      className="absolute arrow-btn right-0 text-center py-3 cursor-pointer bg-pink-600 rounded-full"
+    >
       <svg
         xmlns="http://www.w3.org/2000/svg"
         className="h-6 text-white w-full"
         fill="none"
         viewBox="0 0 24 24"
         stroke="currentColor"
+        aria-hidden="true"
       >
         <path
           strokeLinecap="round"
@@ -70,23 +96,26 @@ function FeaturedPosts() {
           d="M14 5l7 7m0 0l-7 7m7-7H3"
         />
       </svg>
-    </div>
+    </button>
   );
 
   return (
-    <div className="mb-8">
-      <Carousel
-        infinite
-        customLeftArrow={<CustomLeftArrow />}
-        customRightArrow={<CustomRightArrow />}
-        responsive={responsive}
-        itemClass="px-4"
-      >
-        {dataLoaded &&
-          featuredPosts.map((post, index) => (
-            <FeaturedPostCard key={index} post={post} />
+    <div className="mb-8 min-h-[288px]">
+      {dataLoaded && featuredPosts.length > 0 && (
+        <Carousel
+          ssr
+          deviceType="superLargeDesktop"
+          infinite
+          customLeftArrow={<CustomLeftArrow />}
+          customRightArrow={<CustomRightArrow />}
+          responsive={responsive}
+          itemClass="px-4"
+        >
+          {featuredPosts.map((post, index) => (
+            <FeaturedPostCard key={post.slug || index} post={post} />
           ))}
-      </Carousel>
+        </Carousel>
+      )}
     </div>
   );
 }

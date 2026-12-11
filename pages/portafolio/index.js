@@ -1,7 +1,13 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { NextSeo } from 'next-seo';
 import { PortfolioPageView } from '../../components';
 import { getSite } from '../../services';
-import { getPortfolioPageData } from '../../services/portfolio';
+import {
+  getCuratedProjects,
+  getPortfolioPageData,
+} from '../../services/portfolio';
+
+const SITE_URL = 'https://www.sebastian-gomez.com';
 
 export default function PortfolioIndex({
   projects,
@@ -11,23 +17,68 @@ export default function PortfolioIndex({
   totalPages,
   site,
 }) {
+  // Hydrate full curated catalog in memory for client-side category filtering
+  // without duplicating all 23 project descriptions in serialized ISR props.
+  const resolvedAllProjects = useMemo(
+    () =>
+      Array.isArray(allProjects) && allProjects.length > 0
+        ? allProjects
+        : getCuratedProjects(),
+    [allProjects]
+  );
+
+  const pageTitle = 'Portafolio de Proyectos | Sebastian Gomez';
+  const pageDescription =
+    'Portafolio de proyectos de ingeniería de software, inteligencia artificial, aplicaciones móviles y web interactivas de Sebastian Gomez.';
+  const canonicalUrl = `${SITE_URL}/portafolio`;
+
   return (
-    <PortfolioPageView
-      projects={projects}
-      allProjects={allProjects}
-      categories={categories}
-      currentPage={currentPage}
-      totalPages={totalPages}
-      site={site}
-    />
+    <>
+      <div className="container mx-auto px-4 sm:px-6 md:px-10 mb-6">
+        <h1 className="text-2xl sm:text-3xl font-bold text-white">
+          Portafolio de Proyectos
+        </h1>
+      </div>
+      <PortfolioPageView
+        projects={projects}
+        allProjects={resolvedAllProjects}
+        categories={categories}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        site={site}
+      />
+      {/* Render NextSeo after PortfolioPageView so Next.js Head deduplication
+          keeps a single canonical, single meta description, and single og:title */}
+      <NextSeo
+        title={pageTitle}
+        description={pageDescription}
+        canonical={canonicalUrl}
+        openGraph={{
+          title: pageTitle,
+          description: pageDescription,
+          url: canonicalUrl,
+          type: 'website',
+          locale: 'es_ES',
+        }}
+      />
+    </>
   );
 }
 
-export async function getServerSideProps({ locale = 'es' }) {
+export async function getStaticProps({ locale = 'es' } = {}) {
   const pageData = getPortfolioPageData(1);
   let site = null;
   try {
-    site = (await getSite(locale)) || null;
+    const rawSite = await getSite(locale);
+    site = rawSite
+      ? {
+          ...(rawSite.name !== undefined ? { name: rawSite.name } : {}),
+          ...(rawSite.description !== undefined
+            ? { description: rawSite.description }
+            : {}),
+          ...(rawSite.image !== undefined ? { image: rawSite.image } : {}),
+        }
+      : null;
   } catch {
     site = null;
   }
@@ -35,11 +86,11 @@ export async function getServerSideProps({ locale = 'es' }) {
   return {
     props: {
       projects: pageData.projects,
-      allProjects: pageData.allProjects,
       categories: pageData.categories,
       currentPage: pageData.currentPage,
       totalPages: pageData.totalPages,
       site,
     },
+    revalidate: 86400,
   };
 }

@@ -1,5 +1,5 @@
 describe('Post Detail Page', () => {
-  it('should visit a post detail page', () => {
+  it('should visit a post detail page with canonical SEO and JSON-LD structured data', () => {
     const graphqlAPI = Cypress.env('NEXT_PUBLIC_GRAPHCMS_ENDPOINT');
     if (!graphqlAPI) {
       throw new Error('NEXT_PUBLIC_GRAPHCMS_ENDPOINT is not defined for Cypress');
@@ -29,6 +29,12 @@ describe('Post Detail Page', () => {
       const postSlug = posts[0].slug;
       cy.visit(`/post/${postSlug}`);
       cy.get('h1', { timeout: 15000 }).should('exist');
+      cy.get('link[rel="canonical"]').should(
+        'have.attr',
+        'href',
+        `https://www.sebastian-gomez.com/post/${postSlug}`,
+      );
+      cy.get('script[type="application/ld+json"]').should('have.length.at.least', 2);
     });
   });
 });

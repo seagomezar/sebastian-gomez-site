@@ -5,7 +5,7 @@ import Document, {
   Main,
   NextScript,
 } from 'next/document';
-import React from 'react';
+import { CONSENT_MODE_INIT_SCRIPT } from '../lib/analytics';
 
 class MyDocument extends Document {
   static async getInitialProps(ctx) {
@@ -17,11 +17,22 @@ class MyDocument extends Document {
     return (
       <Html>
         <Head>
-          {/* Google Analytics lives in _app.js: next/script afterInteractive does not
-              reliably inject from _document. */}
+          <link rel="icon" href="/favicon.ico" />
+          <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+          <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+          <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+          <link rel="manifest" href="/site.webmanifest" />
 
-          {/* Google AdSense is loaded on demand by AdWidget, so pages without ads
-              (e.g. the conference landing page) don't pay for the ad stack. */}
+          {/* Initialize dataLayer, gtag, and Google Consent Mode v2 synchronously
+              BEFORE gtag/js or AdSense loads. */}
+          <script
+            id="google-consent-mode-init"
+            dangerouslySetInnerHTML={{ __html: CONSENT_MODE_INIT_SCRIPT }}
+          />
+
+          {/* Google AdSense is loaded on demand via native DOM script injection in
+              AdWidget so pages without ads (e.g. /conferences/[slug]) never pay for it
+              and AdSense never receives a data-nscript attribute. */}
         </Head>
         <body>
           <Main />

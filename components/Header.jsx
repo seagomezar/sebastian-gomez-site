@@ -4,17 +4,32 @@ import Link from 'next/link';
 import { getCategories } from '../services';
 import CategoryList from './CategoryList';
 
-function Header() {
-  const [categories, setCategories] = useState([]);
+function Header({ categories: initialCategories }) {
+  const [categories, setCategories] = useState(
+    Array.isArray(initialCategories) ? initialCategories : []
+  );
 
   useEffect(() => {
+    if (Array.isArray(initialCategories)) {
+      setCategories(initialCategories);
+      return;
+    }
+    if (categories.length > 0) {
+      return;
+    }
+    let isMounted = true;
     getCategories().then((newCategories) => {
-      setCategories(newCategories);
+      if (isMounted) {
+        setCategories(newCategories || []);
+      }
     });
-  }, []);
+    return () => {
+      isMounted = false;
+    };
+  }, [initialCategories]);
 
   return (
-    <div className="container mx-auto px-4 sm:px-6 lg:px-8 mb-8">
+    <header className="container mx-auto px-4 sm:px-6 lg:px-8 mb-8">
       <div className="border-b w-full inline-block border-blue-400 py-8">
         <div className="flex justify-between items-center">
           <div>
@@ -29,7 +44,7 @@ function Header() {
           </div>
         </div>
       </div>
-    </div>
+    </header>
   );
 }
 
